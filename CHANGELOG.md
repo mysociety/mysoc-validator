@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 [comment]: # (Template for updates)
 
+## [Unreleased]
+
+### Changed
+
+- Raised the minimum supported Python version from 3.9 to 3.11.
+
 ## [1.5.1] - 2026-09-02
 
 ### Added

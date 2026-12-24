@@ -10,7 +10,7 @@ Currently supports:
 
 XML based formats are tested to round-trip with themselves, but not to be string identical with the original source.
 
-Can be installed with `pip install mysoc-validator`
+Requires Python 3.11 or later. Install with `pip install mysoc-validator`
 
 To use as a cli validator:
 
