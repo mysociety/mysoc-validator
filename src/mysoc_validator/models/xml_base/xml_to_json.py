@@ -79,7 +79,9 @@ And we get:
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from typing import Annotated, Any
+from xml.sax.saxutils import escape
 
 from lxml import etree
 
@@ -89,48 +91,30 @@ EtreeElement = Annotated[etree._Element, None]
 
 def transfer_mixed_content(source: EtreeElement, target: EtreeElement) -> EtreeElement:
     """
-    Mixed content is so fiddly - this scoops out the content of one element and puts it in another
+    Copy mixed content and inline markup without detaching the original children.
     """
-    if source.text:
-        target.text = source.text
-
-    for child in source:
-        new_child = etree.SubElement(target, child.tag)
-        new_child.text = child.text
-        new_child.tail = child.tail
-        for attrib_key, attrib_value in child.attrib.items():
-            new_child.attrib[attrib_key] = attrib_value
-        transfer_mixed_content(child, new_child)
-
+    target.text = source.text
+    target.extend(deepcopy(child) for child in source)
     if source.tail:
         target.tail = source.tail
-
     return target
 
 
-def get_inner_content(element: EtreeElement):
+def get_inner_content(element: EtreeElement) -> str:
     """
-    Get the mixed contents of an xml element as a string
+    Serialize the inner XML, including each child's tail but not the outer tail.
     """
-    element_string = etree.tostring(element)
-    start = element_string.index(b">") + 1
-    end = element_string.rindex(b"<")
-    return element_string[start:end].decode()
+    text = escape(element.text or "", {"\r": "&#13;"})
+    return text + "".join(
+        etree.tostring(child, encoding="unicode") for child in element
+    )
 
 
-def get_inner_content_str(element: EtreeElement):
+def get_inner_content_str(element: EtreeElement) -> str:
     """
-    Get the mixed contents of an xml element as a string - but extracting the contents of
-    the children as strings
+    Extract all descendant text in document order.
     """
-    content: list[str] = []
-    if element.text:
-        content.append(element.text)
-    for child in element.iterchildren(tag=None):
-        content.append(get_inner_content_str(child))
-    if element.tail:
-        content.append(element.tail)
-    return "".join(content)
+    return etree.tostring(element, method="text", encoding="unicode", with_tail=False)
 
 
 def array_overlap(a: list[str], b: list[str]) -> bool:

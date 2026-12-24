@@ -24,6 +24,7 @@ from typing import (
 )
 
 import requests
+from lxml import etree
 from pydantic import (
     AfterValidator,
     AliasChoices,
@@ -40,7 +41,13 @@ from pydantic.functional_serializers import WrapSerializer
 from pydantic.functional_validators import BeforeValidator
 
 from ..._annotations import get_namespace_annotations
-from .xml_to_json import json_to_xml, xml_to_json
+from .xml_to_json import (
+    EtreeElement,
+    get_inner_content,
+    get_inner_content_str,
+    json_to_xml,
+    xml_to_json,
+)
 
 
 def str_from_xml_path(path: Path) -> str:
@@ -149,6 +156,30 @@ class MixedContentHolder(BaseModel):
     text: str = xml_alias("text", "@text")
     raw: str = xml_alias("raw", "@raw")
 
+    @classmethod
+    def from_text(cls, text: str) -> Self:
+        """
+        Escape plain text for insertion into XML.
+        """
+        element = etree.Element("root")
+        element.text = text
+        return cls.from_element(element)
+
+    @classmethod
+    def from_xml(cls, fragment: str) -> Self:
+        """
+        Parse an XML fragment containing text and any number of inline elements.
+        """
+        element = etree.fromstring(f"<root>{fragment}</root>")
+        return cls.from_element(element)
+
+    @classmethod
+    def from_element(cls, element: EtreeElement) -> Self:
+        """
+        Read the contents of an lxml element, excluding its own tag and tail.
+        """
+        return cls(text=get_inner_content_str(element), raw=get_inner_content(element))
+
 
 @dataclass_transform(kw_only_default=True)
 class XMLModelMeta(ModelMetaclass):
@@ -251,6 +282,9 @@ class XMLModelMeta(ModelMetaclass):
 
 
 class BaseXMLModel(BaseModel, metaclass=XMLModelMeta):
+    # populate_by_name also supports the project's Pydantic 2.7–2.10 releases.
+    model_config = ConfigDict(populate_by_name=True)
+
     __xml_tags__: ClassVar[list[str]]
     __as_attr__: ClassVar[list[str]]
     __mixed_content__: ClassVar[list[str]]

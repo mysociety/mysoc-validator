@@ -189,7 +189,28 @@ transcript_file = Path("data", "debates2023-03-28d.xml")
 transcript = Transcript.from_xml_path(transcript_file)
 ```
 
-Scottish report IDs can include one committee slug after `spor/`.
+XML models accept Python field names and XML aliases. Scottish report IDs
+can include one committee slug after `spor/`.
+
+```python
+from mysoc_validator.models.transcripts import Speech, SpeechItem
+from mysoc_validator.models.xml_base import MixedContentHolder
+
+paragraph = SpeechItem(
+    tag="p",
+    class_="italic",
+    content=MixedContentHolder.from_xml("This is <i>particularly</i> important."),
+)
+speech = Speech(
+    id="uk.org.publicwhip/spor/finance-and-public-administration-committee/2025-03-27.0.1",
+    items=[paragraph],
+)
+assert paragraph.content.text == "This is particularly important."
+```
+
+Use `MixedContentHolder.from_text()` for unescaped plain text or
+`from_element()` for the contents of an lxml element. The latter includes
+text after inline children and excludes text outside the element.
 
 Pass `MSPName` or `RepName` objects directly to `RepList(items=..., vote=...)`.
 
