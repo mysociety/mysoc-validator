@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Raised the minimum supported Python version from 3.9 to 3.11.
 
+### Fixed
+
+- Support float lookup and preserve nested register detail types when adding and serializing groups.
+
 ## [1.5.1] - 2026-09-02
 
 ### Added

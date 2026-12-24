@@ -4,6 +4,7 @@ This contains the pydantic schema for a generic register of members interests fo
 
 from __future__ import annotations
 
+import builtins
 import datetime
 from collections.abc import Iterator
 from decimal import Decimal
@@ -11,14 +12,15 @@ from enum import Enum
 from hashlib import md5
 from pathlib import Path
 from typing import (
-    TYPE_CHECKING,
     Annotated,
     Any,
     Generic,
     Literal,
     NamedTuple,
+    Protocol,
     TypeVar,
-    cast,
+    overload,
+    runtime_checkable,
 )
 
 from mysoc_validator.models.consts import Chamber
@@ -32,8 +34,15 @@ from pydantic import (
     model_validator,
 )
 
-if TYPE_CHECKING:
-    import pandas as pd
+
+@runtime_checkable
+class DataFrameLike(Protocol):
+    """
+    The subset of the pandas DataFrame API used to import detail rows.
+    """
+
+    def to_dict(self, *, orient: Literal["records"]) -> list[dict[Any, Any]]: ...
+
 
 ContentType = Literal["string", "markdown", "xml"]
 ValidDetailTypes = (
@@ -61,13 +70,13 @@ def slugify(s: str) -> str:
     return s
 
 
-def df_to_details_group(df: pd.DataFrame) -> list[RegmemDetailGroup]:
+def df_to_details_group(df: DataFrameLike) -> list[RegmemDetailGroup]:
     groups: list[RegmemDetailGroup] = []
     for row in df.to_dict(orient="records"):
         row_group = RegmemDetailGroup()
 
         for k, v in row.items():
-            row_group.append(RegmemDetail[type(v)](display_as=str(k), value=v))  # type: ignore
+            row_group.append(DETAIL_CLASSES[detail_type(v)](display_as=str(k), value=v))
 
         groups.append(row_group)
 
@@ -140,19 +149,9 @@ class RegmemDetail(BaseModel, Generic[T]):
             self.display_as = self.slug.replace("_", " ").title()
         return self
 
-    @classmethod
-    def parameterized_class_from_str(
-        cls, type_str: str
-    ) -> type[RegmemDetail[ValidDetailTypes]]:
-        lookup: dict[str, type] = {
-            "decimal": Decimal,
-            "date": datetime.date,
-            "int": int,
-            "boolean": bool,
-            "string": str,
-            "container": list[RegmemDetailGroup],
-        }
-        return cls[lookup[type_str]]  # type: ignore
+    @staticmethod
+    def parameterized_class_from_str(type_str: str) -> builtins.type[RegmemDetail[Any]]:
+        return DETAIL_CLASSES[type_str]
 
     def dict_value(self):
         if self.sub_detail_groups:
@@ -170,52 +169,34 @@ class RegmemDetail(BaseModel, Generic[T]):
         """
         if type information is missing, infer from value.
         """
-        if not self.type:
-            if isinstance(self.value, str):
-                self.type = "string"
-            elif isinstance(self.value, bool):
-                self.type = "boolean"
-            elif isinstance(self.value, int):
-                self.type = "int"
-            elif isinstance(self.value, datetime.date):
-                self.type = "date"
-            elif isinstance(self.value, float):
-                self.type = "float"
-            elif isinstance(self.value, Decimal):
-                self.type = "decimal"
-            elif isinstance(self.value, list):
-                self.type = "container"
+        if not self.type and self.value is not None:
+            self.type = detail_type(self.value)
         return self
+
+
+def detail_type(value: Any) -> str:
+    """
+    Match the serialized discriminator, checking bool before its parent int.
+    """
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, int):
+        return "int"
+    if isinstance(value, Decimal):
+        return "decimal"
+    if isinstance(value, datetime.date):
+        return "date"
+    if isinstance(value, float):
+        return "float"
+    if isinstance(value, list):
+        return "container"
+    return "string"
 
 
 def get_tag(v: Any) -> str:
     if isinstance(v, dict):
-        v = cast(dict[str, str], v)
-        item_type = v.get("type")
-        item_value = v.get("value")
-    else:
-        item_type = getattr(v, "type", None)
-        item_value = getattr(v, "value", None)
-
-    if item_type:
-        return item_type
-
-    if isinstance(item_value, bool):
-        return "boolean"
-    elif isinstance(item_value, int):
-        return "int"
-    elif isinstance(item_value, str):
-        return "string"
-    elif isinstance(item_value, Decimal):
-        return "decimal"
-    elif isinstance(item_value, datetime.date):
-        return "date"
-    elif isinstance(item_value, float):
-        return "float"
-    elif item_value is None:
-        return "string"
-    else:
-        return "string"
+        return v.get("type") or detail_type(v.get("value"))
+    return getattr(v, "type", None) or detail_type(getattr(v, "value", None))
 
 
 class RegmemDetailGroup(RootModel[Any]):
@@ -247,7 +228,15 @@ class RegmemDetailGroup(RootModel[Any]):
     def __iter__(self):  # type: ignore
         return iter(self.root)
 
-    def __getitem__(self, index: slice):
+    @overload
+    def __getitem__(self, index: int) -> RegmemDetail[Any]: ...
+
+    @overload
+    def __getitem__(self, index: slice) -> list[RegmemDetail[Any]]: ...
+
+    def __getitem__(
+        self, index: int | slice
+    ) -> RegmemDetail[Any] | list[RegmemDetail[Any]]:
         return self.root[index]
 
     def __len__(self):
@@ -274,6 +263,15 @@ class RegmemDetailGroup(RootModel[Any]):
 
 
 RegmemDetailContainer = RegmemDetail[list[RegmemDetailGroup]]
+DETAIL_CLASSES: dict[str, type[RegmemDetail[Any]]] = {
+    "decimal": RegmemDetail[Decimal],
+    "date": RegmemDetail[datetime.date],
+    "int": RegmemDetail[int],
+    "float": RegmemDetail[float],
+    "boolean": RegmemDetail[bool],
+    "string": RegmemDetail[str],
+    "container": RegmemDetailContainer,
+}
 
 
 class RegmemAnnotation(BaseModel):
@@ -338,23 +336,13 @@ class RegmemInfoBase(BaseModel):
         self,
         *,
         source: str | None = None,
-        **values: ValidDetailTypes | pd.DataFrame,
+        **values: ValidDetailTypes | DataFrameLike,
     ):
-        try:
-            import pandas as pd
-        except ModuleNotFoundError:
-            pd = None  # type: ignore[assignment]
-
-        for k, v in values.items():
-            if pd is not None and isinstance(v, pd.DataFrame):
-                self.details.append(
-                    RegmemDetailContainer(value=df_to_details_group(v), slug=k),
-                    source=source,
-                )
-            else:
-                self.details.append(
-                    RegmemDetail[type(v)](value=v, slug=k), source=source
-                )
+        for key, value in values.items():
+            if isinstance(value, DataFrameLike):
+                value = df_to_details_group(value)
+            detail_class = DETAIL_CLASSES[detail_type(value)]
+            self.details.append(detail_class(value=value, slug=key), source=source)
 
     def details_dict(self, reduce: dict[str, list[str]] | None = None):
         """
