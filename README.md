@@ -10,7 +10,7 @@ Currently supports:
 
 XML based formats are tested to round-trip with themselves, but not to be string identical with the original source.
 
-Can be installed with `pip install mysoc-validator`
+Requires Python 3.11 or later. Install with `pip install mysoc-validator`
 
 To use as a cli validator:
 
@@ -22,7 +22,7 @@ python -m mysoc_validator transcript validate path-to-*.xml --glob
 python -m mysoc_validator interests validate path-to-interests.xml
 ```
 
-To see all options use `python -m mysoc_validator --help` or `python -m mysoc_validator popolo tui`.
+To see all options use `python -m mysoc_validator --help` or `python -m mysoc_validator tui`.
 
 Or if using uvx (don't need to install first):
 
@@ -176,6 +176,18 @@ keir_starmer_parl_id.id == keir_starmer_name.id
 ```
 
 
+Use `popolo.persons.get_by_identifier(identifier, scheme=IdentifierScheme.SCOTPARL)` to
+return `None` for a missing identifier. The strict `from_identifier()` raises
+`PopoloNotFoundError` instead. Both raise `PopoloAmbiguousError` for multiple matches.
+These exceptions and `PopoloRedirectError` inherit from `PopoloLookupError`, a
+`ValueError` subclass. All four are available from `mysoc_validator`.
+
+For names, `from_name()` returns one person or `None` and raises
+`PopoloAmbiguousError` for ties. Use `matching_names()` with the same arguments
+to get all distinct candidates. With `include_historical_names=True`, earlier
+and later names are included, but the person must still have served in the
+requested chamber on the given date.
+
 ## Transcripts
 
 Python validator and handler for 'publicwhip' style transcript format. 
@@ -188,6 +200,39 @@ transcript_file = Path("data", "debates2023-03-28d.xml")
 
 transcript = Transcript.from_xml_path(transcript_file)
 ```
+
+XML models accept Python field names and XML aliases. Scottish report IDs
+can include one committee slug after `spor/`.
+
+```python
+from mysoc_validator.models.transcripts import Speech, SpeechItem
+from mysoc_validator.models.xml_base import MixedContentHolder
+
+paragraph = SpeechItem(
+    tag="p",
+    class_="italic",
+    content=MixedContentHolder.from_xml("This is <i>particularly</i> important."),
+)
+speech = Speech(
+    id="uk.org.publicwhip/spor/finance-and-public-administration-committee/2025-03-27.0.1",
+    items=[paragraph],
+)
+assert paragraph.content.text == "This is particularly important."
+```
+
+Use `MixedContentHolder.from_text()` for unescaped plain text or
+`from_element()` for the contents of an lxml element. The latter includes
+text after inline children and excludes text outside the element.
+
+Pass `MSPName` or `RepName` objects directly to `RepList(items=..., vote=...)`.
+`DivisionCount.from_representatives(groups)` counts each entry by its group's
+vote, including proxies. It combines equivalent labels, treats `didnotvote`
+as absent and counts aye and no tellers marked `teller="yes"` separately.
+An empty group counts as zero. Omitted groups stay unset.
+
+Call `division.validate_counts()` to compare reported fields with the lists,
+treating missing groups as zero. It raises `ValueError` on a mismatch or
+missing count. Validation is opt-in because historical counting rules vary.
 
 ## Register of Interests
 
@@ -230,16 +275,14 @@ And this is an example of creating a more bespoke model for a particular file.
 Subclassing `PersonInfo` switches the 'extras' setting from 'allow' to 'forbid'. 
 
 ```python 
-from typing import Optional
-
 from mysoc_validator.models.info import InfoCollection, PersonInfo, ConsInfo
 
 class SocialInfo(PersonInfo):
-    facebook_page: Optional[str] = None
-    twitter_username: Optional[str]= None
-    bluesky_handle: Optional[str]= None
-    instagram_username: Optional[str] = None
-    threads_username: Optional[str] = None
+    facebook_page: str | None = None
+    twitter_username: str | None = None
+    bluesky_handle: str | None = None
+    instagram_username: str | None = None
+    threads_username: str | None = None
 
 social_media_links = InfoCollection[SocialInfo].from_parlparse("social-media-commons")
 ```

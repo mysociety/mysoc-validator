@@ -8,12 +8,12 @@ from typing import (
     ClassVar,
     Generic,
     Literal,
-    Optional,
+    Self,
     TypeVar,
+    cast,
 )
 
 from pydantic import BaseModel, ConfigDict, Field
-from typing_extensions import Self
 
 Language = Literal["en", "cy"]
 LocalisedField = TypeVar("LocalisedField", bound=str)
@@ -40,7 +40,10 @@ class Extra(BaseModel):
         setattr(self, key, value)
 
 
-class BaseExtraMixin:
+ExtraT = TypeVar("ExtraT", bound=Extra)
+
+
+class BaseExtraMixin(Generic[ExtraT]):
     """
     Base class for mixins that provide get/set access to a Popolo ``extra`` field.
 
@@ -48,12 +51,15 @@ class BaseExtraMixin:
     ``extra`` field, matching the field's own annotation. For example::
 
         class Membership(
-            BaseExtraMixin,
+            BaseExtraMixin[
+                MembershipExtra
+            ],
             ...,
         ):
-            extra: Optional[
+            extra: (
                 MembershipExtra
-            ] = None
+                | None
+            ) = None
 
             _extra_class: ClassVar[
                 type[Extra]
@@ -65,15 +71,15 @@ class BaseExtraMixin:
     _extra_class: ClassVar[type[Extra]]
 
     if TYPE_CHECKING:
-        extra: Optional[Extra]
+        extra: ExtraT | None
 
-    def ensure_extra(self) -> Extra:
+    def ensure_extra(self) -> ExtraT:
         """
         Ensure ``extra`` is populated, creating the model's concrete Extra
         subtype if not already set.
         """
         if self.extra is None:
-            self.extra = self._extra_class()
+            self.extra = cast(ExtraT, self._extra_class())
 
         return self.extra
 
@@ -102,7 +108,7 @@ class BaseExtraMixin:
     def get_extra_as(
         self,
         model: type[ExternalExtraModel],
-    ) -> Optional[ExternalExtraModel]:
+    ) -> ExternalExtraModel | None:
         """
         Validate ``extra`` against a project-specific model and return an
         instance of it.
@@ -124,7 +130,7 @@ class LocalisedLabelsExtra(Extra, Generic[LocalisedField]):
 
 
 class LocalisedLabelsMixin(
-    BaseExtraMixin,
+    BaseExtraMixin[LocalisedLabelsExtra[LocalisedField]],
     Generic[LocalisedField],
 ):
     """
@@ -133,7 +139,7 @@ class LocalisedLabelsMixin(
 
     def _localised_extra(
         self,
-    ) -> Optional[LocalisedLabelsExtra[LocalisedField]]:
+    ) -> LocalisedLabelsExtra[LocalisedField] | None:
         """
         Return ``extra`` as a localised-labels extra, if populated.
 
@@ -182,7 +188,7 @@ class LocalisedLabelsMixin(
         self,
         field: LocalisedField,
         language: Language,
-    ) -> Optional[str]:
+    ) -> str | None:
         """
         Get a localised value for a field, falling back to the canonical value
         if not found.

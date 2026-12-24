@@ -15,7 +15,7 @@
           "type": "string"
         },
         "speech_id": {
-          "pattern": "^uk\\.org\\.publicwhip\\/[a-z]+(\\/(en|cy))?\\/\\d{4}-\\d{2}-\\d{2}[a-z]?\\.\\d+\\.\\d+",
+          "pattern": "^uk\\.org\\.publicwhip/(?:[a-z-]+(?:/(?:en|cy))?|spor/[a-z0-9]+(?:-[a-z0-9]+)*)/\\d{4}-\\d{2}-\\d{2}[a-z]?\\.[A-Za-z0-9-]+\\.[A-Za-z0-9]+",
           "title": "Speech Id",
           "type": "string"
         },
@@ -287,12 +287,12 @@
           "type": "string"
         },
         "oldgid": {
-          "pattern": "^uk\\.org\\.publicwhip\\/[a-z]+(\\/(en|cy))?\\/\\d{4}-\\d{2}-\\d{2}[a-z]?\\.\\d+\\.\\d+",
+          "pattern": "^uk\\.org\\.publicwhip/(?:[a-z-]+(?:/(?:en|cy))?|spor/[a-z0-9]+(?:-[a-z0-9]+)*)/\\d{4}-\\d{2}-\\d{2}[a-z]?\\.[A-Za-z0-9-]+\\.[A-Za-z0-9]+",
           "title": "Oldgid",
           "type": "string"
         },
         "newgid": {
-          "pattern": "^uk\\.org\\.publicwhip\\/[a-z]+(\\/(en|cy))?\\/\\d{4}-\\d{2}-\\d{2}[a-z]?\\.\\d+\\.\\d+",
+          "pattern": "^uk\\.org\\.publicwhip/(?:[a-z-]+(?:/(?:en|cy))?|spor/[a-z0-9]+(?:-[a-z0-9]+)*)/\\d{4}-\\d{2}-\\d{2}[a-z]?\\.[A-Za-z0-9-]+\\.[A-Za-z0-9]+",
           "title": "Newgid",
           "type": "string"
         },
@@ -362,7 +362,7 @@
           "type": "string"
         },
         "id": {
-          "pattern": "^uk\\.org\\.publicwhip\\/[a-z]+(\\/(en|cy))?\\/\\d{4}-\\d{2}-\\d{2}[a-z]?\\.\\d+\\.\\d+",
+          "pattern": "^uk\\.org\\.publicwhip/(?:[a-z-]+(?:/(?:en|cy))?|spor/[a-z0-9]+(?:-[a-z0-9]+)*)/\\d{4}-\\d{2}-\\d{2}[a-z]?\\.[A-Za-z0-9-]+\\.[A-Za-z0-9]+",
           "title": "Id",
           "type": "string"
         },
@@ -428,7 +428,7 @@
           "type": "string"
         },
         "id": {
-          "pattern": "^uk\\.org\\.publicwhip\\/[a-z]+(\\/(en|cy))?\\/\\d{4}-\\d{2}-\\d{2}[a-z]?\\.\\d+\\.\\d+",
+          "pattern": "^uk\\.org\\.publicwhip/(?:[a-z-]+(?:/(?:en|cy))?|spor/[a-z0-9]+(?:-[a-z0-9]+)*)/\\d{4}-\\d{2}-\\d{2}[a-z]?\\.[A-Za-z0-9-]+\\.[A-Za-z0-9]+",
           "title": "Id",
           "type": "string"
         },
@@ -519,7 +519,7 @@
           "type": "string"
         },
         "speech_id": {
-          "pattern": "^uk\\.org\\.publicwhip\\/[a-z]+(\\/(en|cy))?\\/\\d{4}-\\d{2}-\\d{2}[a-z]?\\.\\d+\\.\\d+",
+          "pattern": "^uk\\.org\\.publicwhip/(?:[a-z-]+(?:/(?:en|cy))?|spor/[a-z0-9]+(?:-[a-z0-9]+)*)/\\d{4}-\\d{2}-\\d{2}[a-z]?\\.[A-Za-z0-9-]+\\.[A-Za-z0-9]+",
           "title": "Speech Id",
           "type": "string"
         },
@@ -549,7 +549,7 @@
           "type": "string"
         },
         "id": {
-          "pattern": "^uk\\.org\\.publicwhip\\/[a-z]+(\\/(en|cy))?\\/\\d{4}-\\d{2}-\\d{2}[a-z]?\\.\\d+\\.\\d+",
+          "pattern": "^uk\\.org\\.publicwhip/(?:[a-z-]+(?:/(?:en|cy))?|spor/[a-z0-9]+(?:-[a-z0-9]+)*)/\\d{4}-\\d{2}-\\d{2}[a-z]?\\.[A-Za-z0-9-]+\\.[A-Za-z0-9]+",
           "title": "Id",
           "type": "string"
         },
@@ -582,6 +582,97 @@
         "content"
       ],
       "title": "OralHeading",
+      "type": "object"
+    },
+    "Question": {
+      "additionalProperties": false,
+      "properties": {
+        "tag": {
+          "const": "ques",
+          "default": "ques",
+          "title": "Tag",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^uk\\.org\\.publicwhip/(?:[a-z-]+(?:/(?:en|cy))?|spor/[a-z0-9]+(?:-[a-z0-9]+)*)/\\d{4}-\\d{2}-\\d{2}[a-z]?\\.[A-Za-z0-9-]+\\.[A-Za-z0-9]+",
+          "title": "Id",
+          "type": "string"
+        },
+        "speakername": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speakername"
+        },
+        "person_id": {
+          "anyOf": [
+            {
+              "pattern": "(uk\\.org\\.publicwhip/(person|member)/\\d+$|unknown$)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Person Id"
+        },
+        "speakerid": {
+          "anyOf": [
+            {
+              "pattern": "(uk\\.org\\.publicwhip/member/\\d+$|unknown$)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speakerid"
+        },
+        "spid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Spid"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/SpeechItem"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "items"
+      ],
+      "title": "Question",
       "type": "object"
     },
     "RepList": {
@@ -720,6 +811,105 @@
       "title": "RepName",
       "type": "object"
     },
+    "Reply": {
+      "additionalProperties": false,
+      "properties": {
+        "tag": {
+          "const": "reply",
+          "default": "reply",
+          "title": "Tag",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^uk\\.org\\.publicwhip/(?:[a-z-]+(?:/(?:en|cy))?|spor/[a-z0-9]+(?:-[a-z0-9]+)*)/\\d{4}-\\d{2}-\\d{2}[a-z]?\\.[A-Za-z0-9-]+\\.[A-Za-z0-9]+",
+          "title": "Id",
+          "type": "string"
+        },
+        "speakername": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speakername"
+        },
+        "person_id": {
+          "anyOf": [
+            {
+              "pattern": "(uk\\.org\\.publicwhip/(person|member)/\\d+$|unknown$)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Person Id"
+        },
+        "speakerid": {
+          "anyOf": [
+            {
+              "pattern": "(uk\\.org\\.publicwhip/member/\\d+$|unknown$)",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speakerid"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/SpeechItem"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "items"
+      ],
+      "title": "Reply",
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "properties": {
+        "tag": {
+          "const": "source",
+          "default": "source",
+          "title": "Tag",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "Source",
+      "type": "object"
+    },
     "Speech": {
       "additionalProperties": false,
       "properties": {
@@ -730,7 +920,7 @@
           "type": "string"
         },
         "id": {
-          "pattern": "^uk\\.org\\.publicwhip\\/[a-z]+(\\/(en|cy))?\\/\\d{4}-\\d{2}-\\d{2}[a-z]?\\.\\d+\\.\\d+",
+          "pattern": "^uk\\.org\\.publicwhip/(?:[a-z-]+(?:/(?:en|cy))?|spor/[a-z0-9]+(?:-[a-z0-9]+)*)/\\d{4}-\\d{2}-\\d{2}[a-z]?\\.[A-Za-z0-9-]+\\.[A-Za-z0-9]+",
           "title": "Id",
           "type": "string"
         },
@@ -894,8 +1084,7 @@
         }
       },
       "required": [
-        "id",
-        "items"
+        "id"
       ],
       "title": "Speech",
       "type": "object"
@@ -1022,6 +1211,15 @@
           },
           {
             "$ref": "#/$defs/Agreement"
+          },
+          {
+            "$ref": "#/$defs/Source"
+          },
+          {
+            "$ref": "#/$defs/Question"
+          },
+          {
+            "$ref": "#/$defs/Reply"
           }
         ]
       },

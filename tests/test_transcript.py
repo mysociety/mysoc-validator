@@ -1,6 +1,5 @@
 from datetime import date
 from pathlib import Path
-from typing import Type, Union
 
 import pytest
 from mysoc_validator.models.transcripts import (
@@ -200,10 +199,10 @@ def test_uk_written_answers_file_round_trip():
     ],
 )
 def test_gid_pattern_allows_hyphenated_chamber_segment(
-    model: Type[Union[Question, Reply, MinorHeading]], id_value: str
+    model: type[Question | Reply | MinorHeading], id_value: str
 ) -> None:
     """Verify gid pattern allows hyphenated chamber segment."""
-    if model is MinorHeading:
+    if issubclass(model, MinorHeading):
         value = model(id=id_value, content={"text": "Heading", "raw": "Heading"})
     else:
         value = model(id=id_value, items=[])

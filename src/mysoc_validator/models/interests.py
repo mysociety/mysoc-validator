@@ -4,23 +4,23 @@ This contains the pydantic schema for a generic register of members interests fo
 
 from __future__ import annotations
 
+import builtins
 import datetime
+from collections.abc import Iterator
 from decimal import Decimal
 from enum import Enum
 from hashlib import md5
 from pathlib import Path
 from typing import (
-    TYPE_CHECKING,
     Annotated,
     Any,
     Generic,
-    Iterator,
     Literal,
     NamedTuple,
-    Optional,
+    Protocol,
     TypeVar,
-    Union,
-    cast,
+    overload,
+    runtime_checkable,
 )
 
 from mysoc_validator.models.consts import Chamber
@@ -34,13 +34,20 @@ from pydantic import (
     model_validator,
 )
 
-if TYPE_CHECKING:
-    import pandas as pd
+
+@runtime_checkable
+class DataFrameLike(Protocol):
+    """
+    The subset of the pandas DataFrame API used to import detail rows.
+    """
+
+    def to_dict(self, *, orient: Literal["records"]) -> list[dict[Any, Any]]: ...
+
 
 ContentType = Literal["string", "markdown", "xml"]
-ValidDetailTypes = Union[
-    int, str, Decimal, datetime.date, float, bool, list["RegmemDetailGroup"]
-]
+ValidDetailTypes = (
+    int | str | Decimal | datetime.date | float | bool | list["RegmemDetailGroup"]
+)
 
 T = TypeVar(
     "T",
@@ -63,13 +70,13 @@ def slugify(s: str) -> str:
     return s
 
 
-def df_to_details_group(df: pd.DataFrame) -> list[RegmemDetailGroup]:
+def df_to_details_group(df: DataFrameLike) -> list[RegmemDetailGroup]:
     groups: list[RegmemDetailGroup] = []
     for row in df.to_dict(orient="records"):
         row_group = RegmemDetailGroup()
 
         for k, v in row.items():
-            row_group.append(RegmemDetail[type(v)](display_as=str(k), value=v))  # type: ignore
+            row_group.append(DETAIL_CLASSES[detail_type(v)](display_as=str(k), value=v))
 
         groups.append(row_group)
 
@@ -107,17 +114,17 @@ class RegmemDetail(BaseModel, Generic[T]):
         default="official",
         description="The source of the information, for flagging when info is added by third parties",
     )
-    slug: Optional[str] = None
-    display_as: Optional[str] = None
-    common_key: Optional[CommonKey] = Field(
+    slug: str | None = None
+    display_as: str | None = None
+    common_key: CommonKey | None = Field(
         default=None,
         description="For adding a key against standardised list without changing the slug",
     )
-    description: Optional[str] = Field(
+    description: str | None = Field(
         default=None, description="A description of the field - rather than the value"
     )
-    type: Optional[str] = Field(default=None, description="The type of the value")
-    value: Optional[T] = Field(
+    type: str | None = Field(default=None, description="The type of the value")
+    value: T | None = Field(
         default=None, description="Might be a direct value or a list of DetailGroups"
     )
     annotations: list[RegmemAnnotation] = Field(default_factory=list)
@@ -142,19 +149,9 @@ class RegmemDetail(BaseModel, Generic[T]):
             self.display_as = self.slug.replace("_", " ").title()
         return self
 
-    @classmethod
-    def parameterized_class_from_str(
-        cls, type_str: str
-    ) -> type[RegmemDetail[ValidDetailTypes]]:
-        lookup: dict[str, type] = {
-            "decimal": Decimal,
-            "date": datetime.date,
-            "int": int,
-            "boolean": bool,
-            "string": str,
-            "container": list[RegmemDetailGroup],
-        }
-        return cls[lookup[type_str]]  # type: ignore
+    @staticmethod
+    def parameterized_class_from_str(type_str: str) -> builtins.type[RegmemDetail[Any]]:
+        return DETAIL_CLASSES[type_str]
 
     def dict_value(self):
         if self.sub_detail_groups:
@@ -172,52 +169,34 @@ class RegmemDetail(BaseModel, Generic[T]):
         """
         if type information is missing, infer from value.
         """
-        if not self.type:
-            if isinstance(self.value, str):
-                self.type = "string"
-            elif isinstance(self.value, bool):
-                self.type = "boolean"
-            elif isinstance(self.value, int):
-                self.type = "int"
-            elif isinstance(self.value, datetime.date):
-                self.type = "date"
-            elif isinstance(self.value, float):
-                self.type = "float"
-            elif isinstance(self.value, Decimal):
-                self.type = "decimal"
-            elif isinstance(self.value, list):
-                self.type = "container"
+        if not self.type and self.value is not None:
+            self.type = detail_type(self.value)
         return self
+
+
+def detail_type(value: Any) -> str:
+    """
+    Match the serialized discriminator, checking bool before its parent int.
+    """
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, int):
+        return "int"
+    if isinstance(value, Decimal):
+        return "decimal"
+    if isinstance(value, datetime.date):
+        return "date"
+    if isinstance(value, float):
+        return "float"
+    if isinstance(value, list):
+        return "container"
+    return "string"
 
 
 def get_tag(v: Any) -> str:
     if isinstance(v, dict):
-        v = cast(dict[str, str], v)
-        item_type = v.get("type")
-        item_value = v.get("value")
-    else:
-        item_type = getattr(v, "type", None)
-        item_value = getattr(v, "value", None)
-
-    if item_type:
-        return item_type
-
-    if isinstance(item_value, bool):
-        return "boolean"
-    elif isinstance(item_value, int):
-        return "int"
-    elif isinstance(item_value, str):
-        return "string"
-    elif isinstance(item_value, Decimal):
-        return "decimal"
-    elif isinstance(item_value, datetime.date):
-        return "date"
-    elif isinstance(item_value, float):
-        return "float"
-    elif item_value is None:
-        return "string"
-    else:
-        return "string"
+        return v.get("type") or detail_type(v.get("value"))
+    return getattr(v, "type", None) or detail_type(getattr(v, "value", None))
 
 
 class RegmemDetailGroup(RootModel[Any]):
@@ -229,18 +208,13 @@ class RegmemDetailGroup(RootModel[Any]):
 
     root: list[
         Annotated[
-            Union[
-                Annotated[RegmemDetail[int], Tag("int")],
-                Annotated[RegmemDetail[str], Tag("string")],
-                Annotated[RegmemDetail[Decimal], Tag("decimal")],
-                Annotated[RegmemDetail[datetime.date], Tag("date")],
-                Annotated[RegmemDetail[float], Tag("float")],
-                Annotated[RegmemDetail[bool], Tag("boolean")],
-                Annotated[
-                    RegmemDetail[list[RegmemDetailGroup]],
-                    Tag("container"),
-                ],
-            ],
+            Annotated[RegmemDetail[int], Tag("int")]
+            | Annotated[RegmemDetail[str], Tag("string")]
+            | Annotated[RegmemDetail[Decimal], Tag("decimal")]
+            | Annotated[RegmemDetail[datetime.date], Tag("date")]
+            | Annotated[RegmemDetail[float], Tag("float")]
+            | Annotated[RegmemDetail[bool], Tag("boolean")]
+            | Annotated[RegmemDetail[list[RegmemDetailGroup]], Tag("container")],
             Discriminator(get_tag),
         ]
     ] = Field(default_factory=list)
@@ -251,31 +225,39 @@ class RegmemDetailGroup(RootModel[Any]):
         """
         return {x.slug: x.dict_value() for x in self.root}  # type: ignore
 
-    def __iter__(self):  # type: ignore
+    def __iter__(  # pyright: ignore[reportIncompatibleMethodOverride]
+        self,
+    ) -> Iterator[RegmemDetail[Any]]:  # ty: ignore[incompatible-method-override]
         return iter(self.root)
 
-    def __getitem__(self, index: slice):
+    @overload
+    def __getitem__(self, index: int) -> RegmemDetail[Any]: ...
+
+    @overload
+    def __getitem__(self, index: slice) -> list[RegmemDetail[Any]]: ...
+
+    def __getitem__(
+        self, index: int | slice
+    ) -> RegmemDetail[Any] | list[RegmemDetail[Any]]:
         return self.root[index]
 
     def __len__(self):
         return len(self.root)
 
-    def append(self, item: RegmemDetail[Any], *, source: Optional[str] = None):
+    def append(self, item: RegmemDetail[Any], *, source: str | None = None):
         self.check_unique_detail_names([*self.root, item])
         if source:
             item.source = source
         self.root.append(item)
 
-    def extend(self, items: list[RegmemDetail[Any]], *, source: Optional[str] = None):
+    def extend(self, items: list[RegmemDetail[Any]], *, source: str | None = None):
         self.check_unique_detail_names([*self.root, *items])
         if source:
             for item in items:
                 item.source = source
         self.root.extend(items)
 
-    def check_unique_detail_names(
-        self, items: Optional[list[RegmemDetail[Any]]] = None
-    ):
+    def check_unique_detail_names(self, items: list[RegmemDetail[Any]] | None = None):
         names = [x.slug for x in (self.root if items is None else items)]
         if len(names) != len(set(names)):
             duplicate_names = set([x for x in names if names.count(x) > 1])
@@ -283,6 +265,15 @@ class RegmemDetailGroup(RootModel[Any]):
 
 
 RegmemDetailContainer = RegmemDetail[list[RegmemDetailGroup]]
+DETAIL_CLASSES: dict[str, type[RegmemDetail[Any]]] = {
+    "decimal": RegmemDetail[Decimal],
+    "date": RegmemDetail[datetime.date],
+    "int": RegmemDetail[int],
+    "float": RegmemDetail[float],
+    "boolean": RegmemDetail[bool],
+    "string": RegmemDetail[str],
+    "container": RegmemDetailContainer,
+}
 
 
 class RegmemAnnotation(BaseModel):
@@ -293,7 +284,7 @@ class RegmemAnnotation(BaseModel):
     author: str
     type: str = "note"
     content: str
-    date_added: Optional[datetime.date] = None
+    date_added: datetime.date | None = None
     content_format: ContentType = Field(
         default="string", description="The format of the content"
     )
@@ -320,7 +311,7 @@ class RegmemInfoBase(BaseModel):
 
     """
 
-    id: Optional[str] = Field(
+    id: str | None = Field(
         default=None,
         description="A identifier for the entry (may not be unique, and reflect id in original system). If blank a hash is used.",
     )
@@ -328,10 +319,10 @@ class RegmemInfoBase(BaseModel):
     content_format: ContentType = Field(
         default="string", description="The format of the content"
     )
-    date_registered: Optional[datetime.date] = None  # or lodged
-    date_published: Optional[datetime.date] = None
-    date_updated: Optional[datetime.date] = None
-    date_received: Optional[datetime.date] = None
+    date_registered: datetime.date | None = None  # or lodged
+    date_published: datetime.date | None = None
+    date_updated: datetime.date | None = None
+    date_received: datetime.date | None = None
     null_entry: bool = Field(
         default=False,
         description="If the entry is saying 'no entries declared' or similar.",
@@ -346,26 +337,16 @@ class RegmemInfoBase(BaseModel):
     def add_details(
         self,
         *,
-        source: Optional[str] = None,
-        **values: Union[ValidDetailTypes, pd.DataFrame],
+        source: str | None = None,
+        **values: ValidDetailTypes | DataFrameLike,
     ):
-        try:
-            import pandas as pd
-        except ModuleNotFoundError:
-            pd = None  # type: ignore[assignment]
+        for key, value in values.items():
+            if isinstance(value, DataFrameLike):
+                value = df_to_details_group(value)
+            detail_class = DETAIL_CLASSES[detail_type(value)]
+            self.details.append(detail_class(value=value, slug=key), source=source)
 
-        for k, v in values.items():
-            if pd is not None and isinstance(v, pd.DataFrame):
-                self.details.append(
-                    RegmemDetailContainer(value=df_to_details_group(v), slug=k),
-                    source=source,
-                )
-            else:
-                self.details.append(
-                    RegmemDetail[type(v)](value=v, slug=k), source=source
-                )
-
-    def details_dict(self, reduce: Optional[dict[str, list[str]]] = None):
+    def details_dict(self, reduce: dict[str, list[str]] | None = None):
         """
         Condense the entry and its details into a dictionary of keys and values.
 
@@ -413,7 +394,7 @@ class RegmemInfoBase(BaseModel):
                     del data[key]
         return data
 
-    def get_detail(self, name: Union[str, CommonKey]) -> Optional[RegmemDetail[Any]]:
+    def get_detail(self, name: str | CommonKey) -> RegmemDetail[Any] | None:
         for detail in self.details:
             if (
                 detail.slug == name
@@ -423,7 +404,7 @@ class RegmemInfoBase(BaseModel):
                 return detail
         return None
 
-    def get_detail_value(self, name: Union[str, CommonKey]) -> Optional[Any]:
+    def get_detail_value(self, name: str | CommonKey) -> Any | None:
         detail = self.get_detail(name)
         if detail:
             return detail.value
@@ -474,9 +455,9 @@ class RegmemCategory(BaseModel):
         default="", description="The unique identifier for the category"
     )
     category_name: str
-    category_description: Optional[str] = None
-    legislation_or_rule_name: Optional[str] = None
-    legislation_or_rule_url: Optional[str] = None
+    category_description: str | None = None
+    legislation_or_rule_name: str | None = None
+    legislation_or_rule_url: str | None = None
     summaries: list[RegmemSummary] = Field(default_factory=list)
     entries: list[RegmemEntry] = Field(default_factory=list)
 
@@ -512,7 +493,7 @@ class EntryIterator(NamedTuple):
     person: RegmemPerson
     category: RegmemCategory
     entry: RegmemEntry
-    parent_entry: Optional[RegmemEntry]
+    parent_entry: RegmemEntry | None
 
 
 class RegmemRegister(BaseModel):
@@ -522,9 +503,9 @@ class RegmemRegister(BaseModel):
     than an explicitly released register.
     """
 
-    chamber: Optional[Chamber] = None
-    language: Optional[Literal["en", "cy"]] = "en"
-    published_date: Optional[datetime.date] = None
+    chamber: Chamber | None = None
+    language: Literal["en", "cy"] | None = "en"
+    published_date: datetime.date | None = None
     annotations: list[RegmemAnnotation] = Field(default_factory=list)
     summaries: list[RegmemSummary] = Field(default_factory=list)
     persons: list[RegmemPerson] = Field(default_factory=list)

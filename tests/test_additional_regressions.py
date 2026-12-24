@@ -78,7 +78,9 @@ def test_person_can_transition_from_common_name_to_peerage_name():
         change_date=date(2024, 1, 10),
     )
 
-    assert person.get_main_name(date(2024, 1, 9)).nice_name() == "Ada Example"  # type: ignore[union-attr]
+    previous_name = person.get_main_name(date(2024, 1, 9))
+    assert previous_name is not None
+    assert previous_name.nice_name() == "Ada Example"
     peerage = person.get_main_name(date(2024, 1, 10))
     assert isinstance(peerage, LordName)
     assert peerage.nice_name() == "Baroness Example"

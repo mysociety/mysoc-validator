@@ -1,5 +1,3 @@
-from typing import Optional
-
 import pytest
 from mysoc_validator import ConsInfo, InfoCollection, PersonInfo
 from mysoc_validator.models.xml_base import AsAttrStr, XMLDict
@@ -7,15 +5,15 @@ from pydantic import ValidationError
 
 
 class SocialInfo(PersonInfo):
-    facebook_page: Optional[str] = None
-    twitter_username: Optional[str] = None
-    bluesky_handle: Optional[str] = None
-    instagram_username: Optional[str] = None
-    threads_username: Optional[str] = None
+    facebook_page: str | None = None
+    twitter_username: str | None = None
+    bluesky_handle: str | None = None
+    instagram_username: str | None = None
+    threads_username: str | None = None
 
 
 class SocialInfoMissingField(PersonInfo):
-    twitter_username: Optional[str] = None
+    twitter_username: str | None = None
 
 
 class DemoDataModel(PersonInfo):
@@ -85,4 +83,16 @@ def test_attr_xml():
         InfoCollection[PersonInfo].model_validate_xml(xml_data).promote_children()
     )
 
-    assert generic_read.items[0].random_string == "banana"  # type: ignore
+    assert generic_read.items[0].random_string == "banana"
+
+
+def test_xml_extra_override_is_local_to_one_read(tmp_path) -> None:
+    """
+    Overriding validation for one XML file leaves the base model unchanged.
+    """
+    path = tmp_path / "info.xml"
+    path.write_text('<personinfo id="uk.org.publicwhip/person/1" example="1"/>')
+    with pytest.raises(ValidationError, match="extra_forbidden"):
+        PersonInfo.from_xml_path(path, extra="forbid")
+    assert PersonInfo.from_xml_path(path, extra="ignore").model_extra is None
+    assert PersonInfo.from_xml_path(path).model_extra == {"example": "1"}

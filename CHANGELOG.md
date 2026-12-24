@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 [comment]: # (Template for updates)
 
+## [Unreleased]
+
+### Added
+
+- Support Scottish committee report IDs, XML construction by Python field name and mixed content factories for text, XML fragments and lxml elements.
+- Add optional identifier lookup, distinct name candidates and specific Popolo lookup exceptions.
+- Calculate division totals from representative lists and check reported counts on request.
+
+### Changed
+
+- Raised the minimum supported Python version from 3.9 to 3.11.
+
+### Fixed
+
+- Accept MSP and other representative objects directly in vote lists.
+- Refresh cached person lookups after adding an identifier or changing a name.
+- Support float lookup and preserve nested register detail types when adding and serializing groups.
+- Validate Popolo extra assignments before replacing existing localised values.
+
 ## [1.5.1] - 2026-09-02
 
 ### Added

@@ -1,9 +1,11 @@
+from __future__ import annotations
+
 import json
-from typing import Any, Generic, TypeVar, Union
+from collections.abc import Iterator
+from typing import Any, Generic, TypeVar, dataclass_transform
 from typing import Literal as Literal
 
 from pydantic import AliasChoices, ConfigDict, Field
-from typing_extensions import dataclass_transform
 
 from .xml_base import BaseXMLModel, Items, XMLModelMeta
 
@@ -61,7 +63,7 @@ class PersonInfo(BaseXMLModel, metaclass=DefaultExtraForbid, tags=["personinfo"]
             delattr(self, "@children")
 
 
-InfoModel = TypeVar("InfoModel", bound=Union[ConsInfo, PersonInfo])
+InfoModel = TypeVar("InfoModel", bound=ConsInfo | PersonInfo)
 
 
 class InfoCollection(BaseXMLModel, Generic[InfoModel], tags=["twfy", "publicwhip"]):
@@ -79,7 +81,9 @@ class InfoCollection(BaseXMLModel, Generic[InfoModel], tags=["twfy", "publicwhip
         self.items.extend(items)
         self.__pydantic_fields_set__.add("items")
 
-    def __iter__(self):  # type: ignore
+    def __iter__(  # pyright: ignore[reportIncompatibleMethodOverride]
+        self,
+    ) -> Iterator[InfoModel]:  # ty: ignore[incompatible-method-override]
         return iter(self.items)
 
     def promote_children(self):

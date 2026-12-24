@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 import datetime
 import re
@@ -6,10 +8,10 @@ import tempfile
 import time
 from functools import lru_cache
 from pathlib import Path
-from typing import ClassVar, Optional
+from typing import ClassVar
 
 import httpx
-import nest_asyncio  # type: ignore
+import nest_asyncio
 from pydantic import BaseModel
 
 from ...models.consts import TranscriptType
@@ -39,7 +41,7 @@ def persistent_download_path():
 def get_with_retry(
     url: str,
     *,
-    headers: Optional[dict[str, str]] = None,
+    headers: dict[str, str] | None = None,
     timeout: httpx.Timeout = DEFAULT_TIMEOUT,
     retries: int = DEFAULT_RETRIES,
     backoff: float = DEFAULT_RETRY_BACKOFF,
@@ -48,7 +50,7 @@ def get_with_retry(
     Thin wrapper around httpx.get with a longer timeout and retries
     on transient connection/read timeouts.
     """
-    last_error: Optional[httpx.TransportError] = None
+    last_error: httpx.TransportError | None = None
     for attempt in range(retries):
         try:
             return httpx.get(url, headers=headers, timeout=timeout)
@@ -67,7 +69,7 @@ def get_xmls_from_index(index_url: str) -> list[str]:
     return [link for link in xml_links]
 
 
-def get_scot_debate_xmls(debate_date: datetime.date) -> Optional[str]:
+def get_scot_debate_xmls(debate_date: datetime.date) -> str | None:
     scot_debate_index = "https://www.theyworkforyou.com/pwdata/scrapedxml/sp-new/meeting-of-the-parliament/"
     links = get_xmls_from_index(scot_debate_index)
     debate_str = debate_date.isoformat()
@@ -104,7 +106,7 @@ class XMLManager(BaseModel):
         self,
         date: datetime.date,
         letter: str = "",
-        download_path: Optional[Path] = None,
+        download_path: Path | None = None,
     ):
         if not download_path:
             download_path = persistent_download_path()
@@ -116,7 +118,7 @@ class XMLManager(BaseModel):
         return f"{self.twfy_base_url}{self.relative_path}{self.file_structure_pre_date}{date.isoformat()}{letter}.xml"
 
     def download_for_date(
-        self, date: datetime.date, download_path: Optional[Path] = None
+        self, date: datetime.date, download_path: Path | None = None
     ) -> Path:
         if self.transcript_type != TranscriptType.DEBATES:
             raise ValueError("Only debates are supported at this time.")
@@ -144,7 +146,7 @@ class XMLManager(BaseModel):
     def get_latest_for_date_scot(
         self,
         date: datetime.date,
-        download_path: Optional[Path] = None,
+        download_path: Path | None = None,
         *,
         force_download: bool = False,
     ) -> Path:
@@ -180,7 +182,7 @@ class XMLManager(BaseModel):
     def get_latest_for_date(
         self,
         date: datetime.date,
-        download_path: Optional[Path] = None,
+        download_path: Path | None = None,
         *,
         force_download: bool = False,
     ) -> Path:
@@ -285,7 +287,7 @@ def get_latest_for_date(
     *,
     chamber: Chamber = Chamber.COMMONS,
     transcript_type: TranscriptType = TranscriptType.DEBATES,
-    download_path: Optional[Path] = None,
+    download_path: Path | None = None,
     force_download: bool = False,
 ):
     transcript_manager = TranscriptXMl.get_transcript_manager(

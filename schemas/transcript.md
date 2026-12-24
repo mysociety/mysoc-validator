@@ -21,6 +21,9 @@
       - : Refer to *[#/$defs/MajorHeading](#%24defs/MajorHeading)*.
       - : Refer to *[#/$defs/MinorHeading](#%24defs/MinorHeading)*.
       - : Refer to *[#/$defs/Agreement](#%24defs/Agreement)*.
+      - : Refer to *[#/$defs/Source](#%24defs/Source)*.
+      - : Refer to *[#/$defs/Question](#%24defs/Question)*.
+      - : Refer to *[#/$defs/Reply](#%24defs/Reply)*.
 ## Definitions
 
 - <a id="%24defs/Agreement"></a>**`Agreement`** *(object)*: Cannot contain additional properties.
@@ -166,6 +169,31 @@
   - **`time`** *(string, required)*
   - **`url`** *(string, required)*
   - **`content`**: Refer to *[#/$defs/MixedContentHolder](#%24defs/MixedContentHolder)*.
+- <a id="%24defs/Question"></a>**`Question`** *(object)*: Cannot contain additional properties.
+  - **`tag`** *(string)*: Must be: `"ques"`. Default: `"ques"`.
+  - **`id`** *(string, required)*
+  - **`speakername`**: Default: `null`.
+    - **Any of**
+      - *string*
+      - *null*
+  - **`person_id`**: Default: `null`.
+    - **Any of**
+      - *string*
+      - *null*
+  - **`speakerid`**: Default: `null`.
+    - **Any of**
+      - *string*
+      - *null*
+  - **`spid`**: Default: `null`.
+    - **Any of**
+      - *string*
+      - *null*
+  - **`url`**: Default: `null`.
+    - **Any of**
+      - *string*
+      - *null*
+  - **`items`** *(array, required)*
+    - **Items**: Refer to *[#/$defs/SpeechItem](#%24defs/SpeechItem)*.
 - <a id="%24defs/RepList"></a>**`RepList`** *(object)*: Cannot contain additional properties.
   - **`tag`** *(string)*: Must be one of: `["replist", "mplist", "msplist", "mslist", "mlalist", "lordlist"]`. Default: `"replist"`.
   - **`vote`** *(string, required)*: Must be one of: `["aye", "no", "neutral", "content", "not-content", "for", "against", "spoiledvotes", "abstain", "absent", "abstentions", "didnotvote"]`.
@@ -194,6 +222,30 @@
       - *string*
       - *null*
   - **`name`** *(string, required)*
+- <a id="%24defs/Reply"></a>**`Reply`** *(object)*: Cannot contain additional properties.
+  - **`tag`** *(string)*: Must be: `"reply"`. Default: `"reply"`.
+  - **`id`** *(string, required)*
+  - **`speakername`**: Default: `null`.
+    - **Any of**
+      - *string*
+      - *null*
+  - **`person_id`**: Default: `null`.
+    - **Any of**
+      - *string*
+      - *null*
+  - **`speakerid`**: Default: `null`.
+    - **Any of**
+      - *string*
+      - *null*
+  - **`url`**: Default: `null`.
+    - **Any of**
+      - *string*
+      - *null*
+  - **`items`** *(array, required)*
+    - **Items**: Refer to *[#/$defs/SpeechItem](#%24defs/SpeechItem)*.
+- <a id="%24defs/Source"></a>**`Source`** *(object)*: Cannot contain additional properties.
+  - **`tag`** *(string)*: Must be: `"source"`. Default: `"source"`.
+  - **`url`** *(string, required)*
 - <a id="%24defs/Speech"></a>**`Speech`** *(object)*: Cannot contain additional properties.
   - **`tag`** *(string)*: Must be: `"speech"`. Default: `"speech"`.
   - **`id`** *(string, required)*
@@ -246,7 +298,7 @@
     - **Any of**
       - *string*
       - *null*
-  - **`items`** *(array, required)*
+  - **`items`** *(array)*
     - **Items**: Refer to *[#/$defs/SpeechItem](#%24defs/SpeechItem)*.
 - <a id="%24defs/SpeechItem"></a>**`SpeechItem`** *(object)*: Cannot contain additional properties.
   - **`tag`** *(string, required)*

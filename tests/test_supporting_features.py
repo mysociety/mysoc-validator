@@ -11,9 +11,10 @@ from mysoc_validator.models.transcripts import (
     Speech,
     Transcript,
     extract_tag,
-    seperate_out_msp,
+    separate_out_msp,
 )
 from mysoc_validator.models.xml_base.xml_base import (
+    convert_to_forward_refs,
     extract_real_classes,
     str_from_xml_path,
 )
@@ -112,6 +113,8 @@ def test_extract_real_classes_flattens_nested_annotations():
         int,
         type(None),
     ]
+    annotation = convert_to_forward_refs("list[str | int] | None")
+    assert extract_real_classes(annotation) == [str, int, type(None)]
     assert extract_real_classes(Annotated[list[str], "metadata"]) == [str]
 
 
@@ -179,7 +182,7 @@ def test_constituency_info_promotes_generic_children():
         }
     )
     item.promote_children()
-    assert item.url == "https://example.test"  # type: ignore[attr-defined]
+    assert getattr(item, "url") == "https://example.test"
 
 
 def test_transcript_iterators_return_typed_and_heading_context():
@@ -219,8 +222,8 @@ def test_transcript_discriminators_accept_dicts_and_models():
     assert extract_tag(heading) == "major-heading"
     with pytest.raises(ValueError, match="Cannot extract tag"):
         extract_tag("speech")
-    assert seperate_out_msp({"@tag": "mspname"}) == "msp"
-    assert seperate_out_msp({"@tag": "mpname"}) == "rep"
+    assert separate_out_msp({"@tag": "mspname"}) == "msp"
+    assert separate_out_msp({"@tag": "mpname"}) == "rep"
 
 
 class Colour(StrEnum):
@@ -237,7 +240,7 @@ class Numbers(MiniEnum[int]):
 
 def test_typed_string_enum_and_minienum_behave_like_public_values():
     """Verify typed string enum and minienum behave like public values."""
-    assert Colour.RED.value == "red"
+    assert Colour["RED"].value == "red"
     assert Colour.BLUE.value == "blue"
     assert str(Colour.GREEN) == "green"
     assert repr(Colour.GREEN) == "green".__repr__()

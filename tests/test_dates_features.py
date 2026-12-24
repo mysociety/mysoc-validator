@@ -57,8 +57,8 @@ def test_possibly_between_uses_uncertain_outer_bounds():
 def test_fixed_dates_reject_instance_mutation_apis():
     """Verify fixed dates reject instance mutation apis."""
     with pytest.raises(AttributeError, match="Cannot modify"):
-        FixedDate.PAST.extra = 1
+        setattr(FixedDate.PAST, "extra", 1)
     with pytest.raises(AttributeError, match="Cannot delete"):
-        del FixedDate.PAST.extra
+        delattr(FixedDate.PAST, "extra")
     with pytest.raises(AttributeError, match="Cannot modify"):
         FixedDate.PAST.replace(year=2)

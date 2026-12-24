@@ -6,7 +6,6 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Literal as Literal
-from typing import Optional
 
 from pydantic import AliasChoices, Field
 
@@ -14,14 +13,14 @@ from .xml_base import AsAttrSingle, BaseXMLModel, Items, MixedContent
 
 
 class Item(BaseXMLModel, tags=["item"]):
-    item_class: Optional[str] = Field(
+    item_class: str | None = Field(
         validation_alias="class", serialization_alias="class", default=None
     )
     contents: MixedContent
 
 
 class Record(BaseXMLModel, tags=["record"]):
-    item_class: Optional[str] = Field(
+    item_class: str | None = Field(
         validation_alias="class", serialization_alias="class", default=None
     )
     items: Items[Item]
@@ -39,10 +38,10 @@ class PersonEntry(BaseXMLModel, tags=["regmem"]):
         serialization_alias="personid",
         pattern=r"uk\.org\.publicwhip/person/\d+$",
     )
-    memberid: Optional[str] = None
+    memberid: str | None = None
     membername: str
     date: date
-    record: AsAttrSingle[Optional[Record]] = Field(
+    record: AsAttrSingle[Record | None] = Field(
         default=None,
         validation_alias=AliasChoices("record", "@record"),
         serialization_alias="@record",

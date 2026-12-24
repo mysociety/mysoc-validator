@@ -1,9 +1,6 @@
-from enum import Enum
+from __future__ import annotations
 
-
-class StrEnum(str, Enum):
-    def __str__(self) -> str:
-        return str(self.value)
+from enum import StrEnum
 
 
 class TranscriptType(StrEnum):

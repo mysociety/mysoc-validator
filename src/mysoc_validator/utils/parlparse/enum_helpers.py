@@ -1,24 +1,19 @@
-from enum import Enum, EnumMeta, auto
-from typing import Any, Generic, Iterator, Type, TypeVar
+from __future__ import annotations
 
-from typing_extensions import ParamSpec
+import enum
+from collections.abc import Iterator
+from typing import Any, Generic, TypeVar
 
 from ..._annotations import get_namespace_annotations
-
-P = ParamSpec("P")
-
 
 TA = TypeVar("TA")
 
 
 class MiniEnum(Generic[TA]):
-    _enum_type: Type[TA]
+    _enum_type: type[TA]
 
-    def __class_getitem__(cls, item: Type[TA]):
-        class modified_cls(cls):
-            _enum_type: Type[TA] = item
-
-        return modified_cls
+    def __class_getitem__(cls, item: type[TA]):
+        return type(cls.__name__, (cls,), {"_enum_type": item})
 
     @classmethod
     def options(cls) -> Iterator[TA]:
@@ -27,7 +22,7 @@ class MiniEnum(Generic[TA]):
                 yield option
 
 
-class TypedEnumType(EnumMeta):
+class TypedEnumType(enum.EnumType):
     def __new__(cls, name: str, bases: Any, dct: dict[str, Any]):
         # Go through the type annotations
         annotations = get_namespace_annotations(dct)
@@ -36,7 +31,7 @@ class TypedEnumType(EnumMeta):
             # the function to create the attribute
             if typ in [str, "str"] and attr not in dct:
                 # Assign the auto class to the attribute
-                dct[attr] = auto()
+                dct[attr] = enum.auto()
         for key, value in dct.items():
             if isinstance(value, str):
                 if key.lower() == value.lower() and value != value.lower():
@@ -45,43 +40,10 @@ class TypedEnumType(EnumMeta):
         return super().__new__(cls, name, bases, dct)  # type: ignore
 
 
-class StrEnum(str, Enum, metaclass=TypedEnumType):
+class StrEnum(enum.StrEnum, metaclass=TypedEnumType):
     """
-    Basically members are effectively strings for most purposes.
-    the `auto()` shortcut can also be triggered using the str typehint.
+    Generate lowercase values for members declared with a str annotation.
     """
-
-    def __new__(cls, *values: str):
-        if len(values) > 3:
-            raise TypeError("too many arguments for str(): %r" % (values,))
-        if len(values) == 1:
-            # it must be a string
-            if not isinstance(values[0], str):
-                raise TypeError("%r is not a string" % (values[0],))
-        if len(values) >= 2:
-            # check that encoding argument is a string
-            if not isinstance(values[1], str):
-                raise TypeError("encoding must be a string, not %r" % (values[1],))
-        if len(values) == 3:
-            # check that errors argument is a string
-            if not isinstance(values[2], str):
-                raise TypeError("errors must be a string, not %r" % (values[2]))
-        value = str(*values)
-        member = str.__new__(cls, value)
-        member._value_ = value
-        return member
-
-    def __str__(self) -> str:
-        return str(self.value)
-
-    @staticmethod
-    def _generate_next_value_(
-        name: str, start: int, count: int, last_values: list[Any]
-    ) -> str:
-        """
-        Return the lower-cased version of the member name.
-        """
-        return name.lower()
 
     def __repr__(self) -> str:
         return str.__repr__(self.value)

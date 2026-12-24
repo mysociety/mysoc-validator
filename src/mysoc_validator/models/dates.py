@@ -3,9 +3,7 @@ from __future__ import annotations
 import calendar
 import re
 from datetime import date, timedelta
-from typing import Any, Optional, Union
-
-from typing_extensions import Self
+from typing import Any, Self
 
 ISO8601_DATE_REGEX_YYYY_MM_DD = re.compile(
     r"^(?P<year>\d{4})-(?P<month>\d{2})-(?P<day>\d{2})$"
@@ -41,7 +39,7 @@ class ApproxDate:
         self,
         earliest_date: date,
         latest_date: date,
-        source_string: Optional[str] = None,
+        source_string: str | None = None,
     ):
         self.earliest_date = earliest_date
         self.latest_date = latest_date
@@ -176,9 +174,9 @@ class ApproxDate:
     @classmethod
     def possibly_between(
         cls,
-        start_date: Union[ApproxDate, date],
-        d: Union[ApproxDate, date],
-        end_date: Union[ApproxDate, date],
+        start_date: ApproxDate | date,
+        d: ApproxDate | date,
+        end_date: ApproxDate | date,
     ) -> bool:
         """
         Is the date d possibly between start_date and end_date?

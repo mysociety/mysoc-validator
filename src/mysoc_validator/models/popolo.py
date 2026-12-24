@@ -9,24 +9,21 @@ from __future__ import annotations
 import re
 from bisect import bisect_left
 from collections import defaultdict
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from itertools import groupby
 from pathlib import Path
+from re import Match
 from typing import (
     Annotated,
     Any,
-    Callable,
     ClassVar,
-    Iterable,
     Literal,
-    Match,
     NamedTuple,
-    Optional,
     Protocol,
-    Type,
+    Self,
     TypeVar,
-    Union,
     get_args,
     get_origin,
 )
@@ -48,12 +45,16 @@ from pydantic import (
     model_validator,
 )
 from pydantic.functional_validators import BeforeValidator
-from typing_extensions import Self
 
 from .consts import Chamber as Chamber
 from .consts import IdentifierScheme as IdentifierScheme
 from .consts import MembershipReason as MembershipReason
-from .popolo_extras import Extra, LocalisedLabelsExtra, LocalisedLabelsMixin
+from .popolo_extras import (
+    BaseExtraMixin,
+    Extra,
+    LocalisedLabelsExtra,
+    LocalisedLabelsMixin,
+)
 
 
 @dataclass
@@ -62,7 +63,7 @@ class MockValidate:
     config: None = None
     mode: Literal["python"] = "python"
     data: dict[str, Any] = field(default_factory=dict)
-    field_name: Optional[str] = None
+    field_name: str | None = None
 
 
 NON_ASCII_RE = re.compile(r"[^\x00-\x7F]")
@@ -86,7 +87,7 @@ BLANK_ID = "BLANK_ID"
 
 
 def BlankID(blank_id: str):
-    def inner(v: Any) -> Optional[str]:
+    def inner(v: Any) -> str | None:
         if v == BLANK_ID:
             return blank_id
         return v
@@ -125,7 +126,7 @@ OrgType = Literal[
 
 
 def approx_date_or_default(default: Any = None):
-    def inner(v: Union[str, date]) -> Optional[Union[ApproxDate, date]]:
+    def inner(v: str | date) -> ApproxDate | date | None:
         if v:
             if isinstance(v, date):
                 return v
@@ -149,7 +150,7 @@ def empty_string_if_none(obj: Any) -> str:
 # Fall back to more flexible ApproxDate if it's not a full ISO
 # comparisons still work
 FlexiDatePast = Annotated[
-    Union[ApproxDate, date],
+    ApproxDate | date,
     Field(default=FixedDate.PAST),
     PlainValidator(approx_date_or_default(FixedDate.PAST)),
     PlainSerializer(empty_string_if_none, return_type=str),
@@ -157,7 +158,7 @@ FlexiDatePast = Annotated[
 ]
 
 FlexiDateFuture = Annotated[
-    Union[ApproxDate, date],
+    ApproxDate | date,
     Field(default=FixedDate.FUTURE),
     PlainValidator(approx_date_or_default(FixedDate.FUTURE)),
     PlainSerializer(empty_string_if_none, return_type=str),
@@ -216,7 +217,7 @@ class ModelInList(StrictBaseModel):
     BLANK_ID: ClassVar[str] = "BLANK_ID"
     _index_on: ClassVar[str] = "id"
     _int_style_id: ClassVar[bool] = True
-    parent: Optional[IndexedList[Self]] = Field(default=None, exclude=True, repr=False)
+    parent: IndexedList[Self] | None = Field(default=None, exclude=True, repr=False)
 
     def __str__(self) -> str:
         return f"<Popolo.{self.__class__.__name__}: {getattr(self, self._index_on)}>"
@@ -286,6 +287,8 @@ class ModelInList(StrictBaseModel):
         But because validate_assignment doesn't play well with how we're doing typing for list items
         need to do it manually
         """
+        if name == "extra" and value is not None and isinstance(self, BaseExtraMixin):
+            value = self._extra_class.model_validate(value)
         super().__setattr__(name, value)
         if name != "parent":
             self.__class__.model_validate(self.model_dump())
@@ -300,10 +303,10 @@ class ModelInList(StrictBaseModel):
             return self.parent.get_parent()
 
 
-StrInt = Union[str, int]
+StrInt = str | int
 T = TypeVar("T", bound=ModelInList)
-IDConstructor = Callable[[Any], Optional[str]]
-SpecifiedIDConstructor = Callable[[T], Optional[str]]
+IDConstructor = Callable[[Any], str | None]
+SpecifiedIDConstructor = Callable[[T], str | None]
 
 
 class SimpleIdentifier(StrictBaseModel):
@@ -349,18 +352,18 @@ class Membership(
     _extra_class: ClassVar[type[Extra]] = MembershipExtra
 
     end_date: FlexiDateFuture
-    end_reason: Optional[MembershipReason] = None
-    extra: Optional[MembershipExtra] = None
+    end_reason: MembershipReason | None = None
+    extra: MembershipExtra | None = None
     id: MemberID
-    identifiers: Optional[list[SimpleIdentifier]] = None
-    label: Optional[str] = None
-    name: Optional[Name] = None
-    on_behalf_of_id: Optional[OrgID] = None
-    organization_id: Optional[OrgID] = None
+    identifiers: list[SimpleIdentifier] | None = None
+    label: str | None = None
+    name: Name | None = None
+    on_behalf_of_id: OrgID | None = None
+    organization_id: OrgID | None = None
     person_id: PersonID
-    post_id: Optional[PostID] = None
-    role: Optional[str] = None
-    source: Optional[str] = None
+    post_id: PostID | None = None
+    role: str | None = None
+    source: str | None = None
     start_date: FlexiDatePast
     start_reason: MembershipReason = MembershipReason.BLANK
 
@@ -425,19 +428,19 @@ class Membership(
                     f"New Membership {self.id} overlaps with membership {m.id}"
                 )
 
-    def person(self) -> Optional[Person]:
+    def person(self) -> Person | None:
         if self.parent_popolo and self.person_id:
             return self.parent_popolo.persons[self.person_id]
 
-    def post(self) -> Optional[Post]:
+    def post(self) -> Post | None:
         if self.parent_popolo and self.post_id:
             return self.parent_popolo.posts[self.post_id]
 
-    def organization(self) -> Optional[Organization]:
+    def organization(self) -> Organization | None:
         if self.parent_popolo and self.organization_id:
             return self.parent_popolo.organizations[self.organization_id]
 
-    def on_behalf_of(self) -> Optional[Organization]:
+    def on_behalf_of(self) -> Organization | None:
         if self.parent_popolo and self.on_behalf_of_id:
             return self.parent_popolo.organizations[self.on_behalf_of_id]
 
@@ -453,17 +456,17 @@ class Organization(ModelInList, LocalisedLabelsMixin[OrganizationLocalisedFields
 
     _extra_class: ClassVar[type[Extra]] = OrganizationExtra
     _int_style_id: ClassVar[bool] = False
-    abstract: Optional[str] = None
-    classification: Optional[OrgType] = None
-    description: Optional[str] = None
-    dissolution_date: Optional[FlexiDateFuture] = None
-    extra: Optional[OrganizationExtra] = None
-    founding_date: Optional[FlexiDatePast] = None
+    abstract: str | None = None
+    classification: OrgType | None = None
+    description: str | None = None
+    dissolution_date: FlexiDateFuture | None = None
+    extra: OrganizationExtra | None = None
+    founding_date: FlexiDatePast | None = None
     id: OrgID
-    identifiers: Optional[list[SimpleIdentifier]] = None
+    identifiers: list[SimpleIdentifier] | None = None
     links: list[str] = Field(default_factory=list)
     name: str
-    parent_id: Optional[OrgID] = None
+    parent_id: OrgID | None = None
 
     def parent_compatibility_check(self, parent: IndexedList[Any]) -> None:
         if parent.get(self.id) is not None:
@@ -478,13 +481,14 @@ class Organization(ModelInList, LocalisedLabelsMixin[OrganizationLocalisedFields
         if not popolo:
             raise ValueError("Organization has no parent Popolo")
 
+        reason = MembershipReason(end_reason)
         for membership in popolo.memberships.get_matching_values(
             "organization_id", self.id
         ):
             if isinstance(membership, Membership):
                 if membership.end_date == FixedDate.FUTURE:
                     membership.end_date = end_date
-                    membership.end_reason = end_reason
+                    membership.end_reason = reason
         return self
 
 
@@ -513,7 +517,7 @@ class AltName(StrictBaseModel, DateFormatMixin):
     end_date: FlexiDateFuture
     name: str
     note: Literal["Alternate"]
-    organization_id: Optional[OrgID] = None
+    organization_id: OrgID | None = None
     start_date: FlexiDatePast
 
     def nice_name(self) -> str:
@@ -527,8 +531,8 @@ class BasicPersonName(StrictBaseModel, DateFormatMixin):
 
     end_date: FlexiDateFuture
     family_name: str
-    given_name: Optional[str] = None
-    honorific_prefix: Optional[str] = None
+    given_name: str | None = None
+    honorific_prefix: str | None = None
     note: Literal["Main", "Alternate"]
     start_date: FlexiDatePast
 
@@ -544,18 +548,18 @@ class LordName(StrictBaseModel, DateFormatMixin):
     There's so many optional fields here because of all the lords types.
     """
 
-    additional_name: Optional[str] = None  # first name
-    county: Optional[str] = None  # county
+    additional_name: str | None = None  # first name
+    county: str | None = None  # county
     end_date: FlexiDateFuture
-    given_name: Optional[str] = None  # first name
+    given_name: str | None = None  # first name
     honorific_prefix: str  # Viscount etc - should always be present
-    honorific_suffix: Optional[str] = None  # KCMG
-    lordname: Optional[str] = None  # the styled lord name, when different from surname
-    lordofname: Optional[str] = None  # of place
-    lordofname_full: Optional[str] = None  # the second of place - of place, of place
+    honorific_suffix: str | None = None  # KCMG
+    lordname: str | None = None  # the styled lord name, when different from surname
+    lordofname: str | None = None  # of place
+    lordofname_full: str | None = None  # the second of place - of place, of place
     note: Literal["Main", "Alternate"]
     start_date: FlexiDatePast
-    surname: Optional[str] = None  # The surname of the lord
+    surname: str | None = None  # The surname of the lord
 
     @model_validator(mode="after")
     def surname_requires_lord_style(self):
@@ -596,7 +600,7 @@ class LordName(StrictBaseModel, DateFormatMixin):
             name = name + " " + self.honorific_suffix
         return name
 
-    def original_full_name(self) -> Optional[str]:
+    def original_full_name(self) -> str | None:
         """
         Return the peer's pre-title name, e.g. "Tony Banks" for Lord Stratford.
 
@@ -650,7 +654,7 @@ class Shortcuts(StrictBaseModel):
     in multiple chambers.
     """
 
-    current_constituency: Optional[str] = None
+    current_constituency: str | None = None
     current_party: str
 
 
@@ -683,7 +687,7 @@ class PersonRedirect(ModelInList):
 
 
 class Link(StrictBaseModel):
-    note: Optional[str] = None
+    note: str | None = None
     url: Url
 
 
@@ -698,24 +702,22 @@ class Person(ModelInList, LocalisedLabelsMixin[PersonLocalisedFields]):
 
     _extra_class: ClassVar[type[Extra]] = PersonExtra
 
-    biography: Optional[str] = None
-    birth_date: Optional[FlexiDatePast] = None
-    death_date: Optional[FlexiDateFuture] = None
-    extra: Optional[PersonExtra] = None
-    gender: Optional[str] = None
+    biography: str | None = None
+    birth_date: FlexiDatePast | None = None
+    death_date: FlexiDateFuture | None = None
+    extra: PersonExtra | None = None
+    gender: str | None = None
     id: PersonID
     identifiers: IndexedPersonIdentifierList = Field(
         default_factory=lambda: IndexedPersonIdentifierList(root=[])
     )
-    image: Optional[Url] = None
+    image: Url | None = None
     links: list[Link] = Field(default_factory=list)
     names: list[
         Annotated[
-            Union[
-                Annotated[BasicPersonName, Tag("person_name")],
-                Annotated[LordName, Tag("lord")],
-                Annotated[AltName, Tag("alt")],
-            ],
+            Annotated[BasicPersonName, Tag("person_name")]
+            | Annotated[LordName, Tag("lord")]
+            | Annotated[AltName, Tag("alt")],
             Discriminator(name_discriminator),
         ]
     ] = Field(
@@ -723,9 +725,9 @@ class Person(ModelInList, LocalisedLabelsMixin[PersonLocalisedFields]):
         serialization_alias="other_names",
         validation_alias=AliasChoices("names", "other_names"),
     )
-    national_identity: Optional[str] = None
-    summary: Optional[str] = None
-    shortcuts: Optional[Shortcuts] = Field(
+    national_identity: str | None = None
+    summary: str | None = None
+    shortcuts: Shortcuts | None = Field(
         deprecated="Shortcuts is not maintained - and should be blank in current versions of the database",
         default=None,
     )
@@ -747,6 +749,8 @@ class Person(ModelInList, LocalisedLabelsMixin[PersonLocalisedFields]):
         self.identifiers.root = [x for x in self.identifiers.root if x.scheme != scheme]
 
         self.identifiers.append(PersonIdentifier(scheme=scheme, identifier=identifier))
+        if self.parent is not None:
+            self.parent.invalidate_indexes()
         return True
 
     def parent_compatibility_check(self, parent: IndexedList[Any]) -> None:
@@ -776,7 +780,7 @@ class Person(ModelInList, LocalisedLabelsMixin[PersonLocalisedFields]):
         return self._name_forms(self.names)
 
     def _name_forms(
-        self, names: Iterable[Union[BasicPersonName, LordName, AltName]]
+        self, names: Iterable[BasicPersonName | LordName | AltName]
     ) -> list[str]:
         result: list[str] = []
         for x in names:
@@ -788,7 +792,7 @@ class Person(ModelInList, LocalisedLabelsMixin[PersonLocalisedFields]):
 
     def get_main_name(
         self, date: date = FixedDate.FUTURE
-    ) -> Optional[Union[BasicPersonName, LordName]]:
+    ) -> BasicPersonName | LordName | None:
         names = [
             x
             for x in self.names
@@ -814,9 +818,7 @@ class Person(ModelInList, LocalisedLabelsMixin[PersonLocalisedFields]):
         )
         return [m for m in members if not isinstance(m, MembershipRedirect)]
 
-    def membership_on_date(
-        self, date: date, *, chamber: Chamber
-    ) -> Optional[Membership]:
+    def membership_on_date(self, date: date, *, chamber: Chamber) -> Membership | None:
         memberships = self.memberships()
         if memberships:
             for m in memberships:
@@ -825,7 +827,7 @@ class Person(ModelInList, LocalisedLabelsMixin[PersonLocalisedFields]):
                     if m.start_date <= date <= m.end_date:
                         return m
 
-    def latest_membership(self, chamber: Chamber) -> Optional[Membership]:
+    def latest_membership(self, chamber: Chamber) -> Membership | None:
         chamber_memberships: list[Membership] = []
         for m in self.memberships():
             post = m.post()
@@ -883,9 +885,9 @@ class Person(ModelInList, LocalisedLabelsMixin[PersonLocalisedFields]):
     def change_party(
         self,
         new_party: Organization,
-        change_date: Optional[date] = None,
+        change_date: date | None = None,
         change_reason: MembershipReason = MembershipReason.CHANGED_PARTY,
-        source_url: Optional[str] = None,
+        source_url: str | None = None,
     ):
         """
         Change the party of a person - close open membership and create new one.
@@ -916,7 +918,7 @@ class Person(ModelInList, LocalisedLabelsMixin[PersonLocalisedFields]):
         popolo.memberships.append(new_membership)
 
     def restore_whip(
-        self, change_date: Optional[date] = None, source_url: Optional[str] = None
+        self, change_date: date | None = None, source_url: str | None = None
     ):
         """
         Restore the whip role to a person.
@@ -941,7 +943,7 @@ class Person(ModelInList, LocalisedLabelsMixin[PersonLocalisedFields]):
         )
 
     def remove_whip(
-        self, change_date: Optional[date] = None, source_url: Optional[str] = None
+        self, change_date: date | None = None, source_url: str | None = None
     ):
         """
         Remove the whip role from a person.
@@ -962,9 +964,9 @@ class Person(ModelInList, LocalisedLabelsMixin[PersonLocalisedFields]):
 
     def add_alt_name(
         self,
-        given_name: Optional[str] = "",
-        family_name: Optional[str] = "",
-        one_name: Optional[str] = "",
+        given_name: str | None = "",
+        family_name: str | None = "",
+        one_name: str | None = "",
         start_date: date = FixedDate.PAST,
         end_date: date = FixedDate.FUTURE,
     ):
@@ -999,6 +1001,8 @@ class Person(ModelInList, LocalisedLabelsMixin[PersonLocalisedFields]):
                 )
 
         self.names.append(alt_name)
+        if self.parent is not None:
+            self.parent.invalidate_indexes()
 
     def change_main_name_to_lord(
         self,
@@ -1026,6 +1030,8 @@ class Person(ModelInList, LocalisedLabelsMixin[PersonLocalisedFields]):
         )
 
         self.names.append(new_name)
+        if self.parent is not None:
+            self.parent.invalidate_indexes()
 
     def change_main_name(self, given_name: str, family_name: str, change_date: date):
         """
@@ -1044,6 +1050,8 @@ class Person(ModelInList, LocalisedLabelsMixin[PersonLocalisedFields]):
             end_date=FixedDate.FUTURE,
         )
         self.names.append(new_name)
+        if self.parent is not None:
+            self.parent.invalidate_indexes()
 
 
 AreaLocalisedFields = Literal["name"]
@@ -1059,7 +1067,7 @@ class Area(ModelInList, LocalisedLabelsMixin[AreaLocalisedFields]):
     _index_on: ClassVar[str] = "name"
     _int_style_id: ClassVar[bool] = False
 
-    extra: Optional[AreaExtra] = None
+    extra: AreaExtra | None = None
     name: str
     other_names: list[str] = Field(default_factory=list)
 
@@ -1085,15 +1093,15 @@ class Post(ModelInList, DateFormatMixin, LocalisedLabelsMixin[PostLocalisedField
     _extra_class: ClassVar[type[Extra]] = PostExtra
     _int_style_id: ClassVar[bool] = False
 
-    area: Optional[Area] = None
-    end_date: Optional[FlexiDateFuture] = None
-    extra: Optional[PostExtra] = None
+    area: Area | None = None
+    end_date: FlexiDateFuture | None = None
+    extra: PostExtra | None = None
     id: PostID
-    identifiers: Optional[list[PostIdentifier]] = None
+    identifiers: list[PostIdentifier] | None = None
     label: str
     organization_id: OrgID
     role: str
-    start_date: Optional[FlexiDatePast] = None
+    start_date: FlexiDatePast | None = None
 
     def parent_compatibility_check(self, parent: IndexedList[Any]) -> None:
         if not self.is_blank_id() and parent.get(self.id) is not None:
@@ -1104,6 +1112,30 @@ class Post(ModelInList, DateFormatMixin, LocalisedLabelsMixin[PostLocalisedField
             raise ValueError("Post has no parent Popolo")
 
         return self.parent_popolo.organizations[self.organization_id]
+
+
+class PopoloLookupError(ValueError):
+    """
+    A Popolo lookup could not resolve a unique record.
+    """
+
+
+class PopoloNotFoundError(PopoloLookupError):
+    """
+    No record matched the lookup.
+    """
+
+
+class PopoloAmbiguousError(PopoloLookupError):
+    """
+    Multiple records matched the lookup.
+    """
+
+
+class PopoloRedirectError(PopoloLookupError):
+    """
+    A lookup requiring a person returned a redirect instead.
+    """
 
 
 class IDIndex:
@@ -1119,7 +1151,7 @@ class IDIndex:
     def __getitem__(self, key: str) -> list[int]:
         return self.index[key]
 
-    def get(self, key: str, default: Optional[list[int]] = None) -> Optional[list[int]]:
+    def get(self, key: str, default: list[int] | None = None) -> list[int] | None:
         return self.index.get(key, default)
 
     def construct_index(self, items: list[Any]):
@@ -1169,8 +1201,8 @@ class IndexedList(RootModel[list[T]]):
         for item in self.root:
             item.parent = self
         self._id_lookups: dict[str, IDIndex] = {}
-        self._parent: Optional[Popolo] = None
-        self._max_id: Optional[int] = None
+        self._parent: Popolo | None = None
+        self._max_id: int | None = None
         self._id_int: list[int] = []
         self.refresh_id_int()
 
@@ -1185,7 +1217,7 @@ class IndexedList(RootModel[list[T]]):
             self._id_int = []
             return
 
-        if hasattr(self.root[0], "id") and isinstance(self.root[0].id, str):  # type: ignore
+        if isinstance(getattr(self.root[0], "id", None), str):
             self._id_int = sorted([int(x.id.split("/")[-1]) for x in self.root])  # type: ignore
 
     def get_unassigned_id(self, *, start: int = 0, end: int = 999999) -> int:
@@ -1205,13 +1237,13 @@ class IndexedList(RootModel[list[T]]):
 
         return self._id_int[highest_allowed_value] + 1
 
-    def get_list_container_type(self) -> list[Type[T]]:
+    def get_list_container_type(self) -> list[type[T]]:
         """
         What real classes are being stored in this list.
         Need to break open unions and annotated in some instasnces
         """
 
-        def remove_annotation(t: Any) -> Type[T]:
+        def remove_annotation(t: Any) -> type[T]:
             if get_origin(t):
                 return get_args(t)[0]
             return t
@@ -1248,13 +1280,13 @@ class IndexedList(RootModel[list[T]]):
         *,
         field: str,
         value: str,
-        value_to_id_func: Optional[SpecifiedIDConstructor[T]] = None,
+        value_to_id_func: SpecifiedIDConstructor[T] | None = None,
     ) -> list[int]:
         """
         Get the matching index positions in the list for items whose field == value.
         """
 
-        def field_to_id(item: T) -> Optional[str]:
+        def field_to_id(item: T) -> str | None:
             if not hasattr(item, field):
                 return None
             return getattr(item, field)
@@ -1272,7 +1304,7 @@ class IndexedList(RootModel[list[T]]):
         self,
         field: str,
         value: str,
-        value_to_id_func: Optional[SpecifiedIDConstructor[T]] = None,
+        value_to_id_func: SpecifiedIDConstructor[T] | None = None,
     ) -> int:
         """
         Same as get_matching_indexes - but allows only a single index result
@@ -1281,16 +1313,16 @@ class IndexedList(RootModel[list[T]]):
             field=field, value=value, value_to_id_func=value_to_id_func
         )
         if len(matches) == 0:
-            raise ValueError(f"No item with {field} == {value}")
+            raise PopoloNotFoundError(f"No item with {field} == {value}")
         if len(matches) > 1:
-            raise ValueError(f"Multiple items with {field} == {value}")
+            raise PopoloAmbiguousError(f"Multiple items with {field} == {value}")
         return matches[0]
 
     def get_matching_values(
         self,
         field: str,
         value: str,
-        value_to_id_func: Optional[SpecifiedIDConstructor[T]] = None,
+        value_to_id_func: SpecifiedIDConstructor[T] | None = None,
     ) -> list[T]:
         """
         Get the actual values that where the value is the same as the field
@@ -1307,17 +1339,12 @@ class IndexedList(RootModel[list[T]]):
         self,
         field: str,
         value: str,
-        value_to_id_func: Optional[SpecifiedIDConstructor[T]] = None,
+        value_to_id_func: SpecifiedIDConstructor[T] | None = None,
     ) -> T:
         """
         Get a single item from the index where field == value
         """
-        matches = self.get_matching_values(field, value, value_to_id_func)
-        if len(matches) == 0:
-            raise ValueError(f"No item with {field} == {value}")
-        if len(matches) > 1:
-            raise ValueError(f"Multiple items with {field} == {value}")
-        return matches[0]
+        return self.root[self.get_matching_index(field, value, value_to_id_func)]
 
     def __getitem__(self, key: str) -> T:
         """
@@ -1336,7 +1363,7 @@ class IndexedList(RootModel[list[T]]):
         except (KeyError, ValueError, IndexError):
             return False
 
-    def get(self, key: str, default: Optional[Any] = None) -> Optional[T]:
+    def get(self, key: str, default: Any | None = None) -> T | None:
         try:
             return self[key]
         except KeyError:
@@ -1378,7 +1405,9 @@ class IndexedList(RootModel[list[T]]):
     def __len__(self) -> int:
         return len(self.root)
 
-    def __iter__(self):  # type: ignore
+    def __iter__(  # pyright: ignore[reportIncompatibleMethodOverride]
+        self,
+    ) -> Iterator[T]:  # ty: ignore[incompatible-method-override]
         return iter(self.root)
 
     def first(self) -> T:
@@ -1435,30 +1464,39 @@ class IndexedList(RootModel[list[T]]):
 
 class NameIndex(dict[str, str]):
     """
-    Store a reduced name index for a repeated lookups
-    in a given chamber in a given day.
-
-    A reduced name that matches more than one distinct person is tracked
-    as ambiguous as entries are added; get_id_reduced then raises rather
-    than silently resolving to whichever person was added last.
+    Index reduced names for a chamber and date. Keep all distinct candidates
+    for collisions while preserving the existing single-ID dictionary interface.
     """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self._ambiguous_slugs: set[str] = set()
+        self._multiple_ids: dict[str, list[str]] = {}
 
     def add(self, name: str, person_id: str) -> None:
         slug = reduce_to_slug(name)
         existing = self.get(slug)
         if existing is not None and existing != person_id:
-            self._ambiguous_slugs.add(slug)
+            candidates = self._multiple_ids.setdefault(slug, [existing])
+            if person_id not in candidates:
+                candidates.append(person_id)
         self[slug] = person_id
 
-    def get_id_reduced(self, key: str) -> Optional[str]:
-        slug = reduce_to_slug(key)
-        if slug in self._ambiguous_slugs:
-            raise ValueError(f"Ambiguous name {key!r} matches multiple people")
-        return self.get(slug)
+    def matching_ids(self, name: str) -> list[str]:
+        """
+        Return distinct matching person IDs in the order they were indexed.
+        """
+        slug = reduce_to_slug(name)
+        if slug in self._multiple_ids:
+            return self._multiple_ids[slug].copy()
+        return [self[slug]] if slug in self else []
+
+    def get_id_reduced(self, key: str) -> str | None:
+        matches = self.matching_ids(key)
+        if len(matches) > 1:
+            raise PopoloAmbiguousError(
+                f"Ambiguous name {key!r} matches multiple people"
+            )
+        return matches[0] if matches else None
 
     @classmethod
     def from_people(cls, people: list[Person], date: date) -> NameIndex:
@@ -1532,10 +1570,8 @@ def person_descriminator(v: dict[str, Any]) -> str:
 class IndexedPeopleList(
     IndexedList[
         Annotated[
-            Union[
-                Annotated[Person, Tag("person")],
-                Annotated[PersonRedirect, Tag("redirect")],
-            ],
+            Annotated[Person, Tag("person")]
+            | Annotated[PersonRedirect, Tag("redirect")],
             Discriminator(person_descriminator),
         ]
     ]
@@ -1564,24 +1600,32 @@ class IndexedPeopleList(
         super().invalidate_indexes()
         self.reset_name_caches()
 
-    def from_identifier(self, identifer: str, *, scheme: str) -> Person:
-        def lookup_identifier(person: Union[Person, PersonRedirect]) -> Optional[str]:
+    def from_identifier(self, identifer: StrInt, *, scheme: str) -> Person:
+        """
+        Require one match. Retain the original keyword spelling for existing callers.
+        """
+
+        def lookup_identifier(person: Person | PersonRedirect) -> str | None:
             if isinstance(person, PersonRedirect):
                 return None
-            identifer = person.identifiers.get(scheme)
-            if identifer:
-                return str(identifer.identifier)
-            else:
-                return None
+            identifier = person.identifiers.get(scheme)
+            return str(identifier.identifier) if identifier else None
 
         item = self.get_single_from_index(
-            f"identifier_{scheme}", identifer, lookup_identifier
+            f"identifier_{scheme}", str(identifer), lookup_identifier
         )
-
         if isinstance(item, PersonRedirect):
-            raise ValueError(f"Person {item.id} is a redirect")
-
+            raise PopoloRedirectError(f"Person {item.id} is a redirect")
         return item
+
+    def get_by_identifier(self, identifier: StrInt, *, scheme: str) -> Person | None:
+        """
+        Return None only when the identifier is missing. Other lookup errors propagate.
+        """
+        try:
+            return self.from_identifier(identifier, scheme=scheme)
+        except PopoloNotFoundError:
+            return None
 
     def __getitem__(self, key: str) -> Person:
         """
@@ -1590,16 +1634,16 @@ class IndexedPeopleList(
         """
         return super().__getitem__(key).self_or_redirect()
 
-    def from_name(
+    def matching_names(
         self,
         name: str,
         *,
         chamber_id: str,
         date: date,
         include_historical_names: bool = False,
-    ) -> Optional[Person]:
+    ) -> list[Person]:
         """
-        Look up a person by name, restricted to people eligible for
+        Return distinct people matching the name who are eligible for
         chamber_id on date (i.e. with an open membership spanning date).
 
         By default, only names valid on date itself are matched. When
@@ -1623,13 +1667,30 @@ class IndexedPeopleList(
                 popolo=self.get_parent(), chamber_id=chamber_id, date=date
             )
 
-        id = cache[org_date].get_id_reduced(name)
-        item = self.get(id) if id else None
+        return [self[person_id] for person_id in cache[org_date].matching_ids(name)]
 
-        if isinstance(item, PersonRedirect):
-            raise ValueError(f"Person {item.id} is a redirect")
-
-        return item
+    def from_name(
+        self,
+        name: str,
+        *,
+        chamber_id: str,
+        date: date,
+        include_historical_names: bool = False,
+    ) -> Person | None:
+        """
+        Return the unique eligible match or None. Use matching_names to resolve ties.
+        """
+        matches = self.matching_names(
+            name,
+            chamber_id=chamber_id,
+            date=date,
+            include_historical_names=include_historical_names,
+        )
+        if len(matches) > 1:
+            raise PopoloAmbiguousError(
+                f"Ambiguous name {name!r} matches multiple people"
+            )
+        return matches[0] if matches else None
 
     def merge_people(self, person1_id: str, person2_id: str):
         """
@@ -1695,10 +1756,8 @@ class IndexedPersonIdentifierList(IndexedList[PersonIdentifier]):
 class IndexedMembershipList(
     IndexedList[
         Annotated[
-            Union[
-                Annotated[Membership, Tag("membership")],
-                Annotated[MembershipRedirect, Tag("redirect")],
-            ],
+            Annotated[Membership, Tag("membership")]
+            | Annotated[MembershipRedirect, Tag("redirect")],
             Discriminator(membership_discriminator),
         ]
     ]
@@ -1718,8 +1777,8 @@ class Popolo(StrictBaseModel):
     The overall Popolo object - connecting the common political data objects.
     """
 
-    Chamber: ClassVar[Type[Chamber]] = Chamber
-    IdentifierScheme: ClassVar[Type[IdentifierScheme]] = IdentifierScheme
+    Chamber: ClassVar[type[Chamber]] = Chamber
+    IdentifierScheme: ClassVar[type[IdentifierScheme]] = IdentifierScheme
     memberships: IndexedMembershipList = Field(default_factory=IndexedMembershipList)
     organizations: IndexedList[Organization] = Field(
         default_factory=IndexedList[Organization]
@@ -1875,7 +1934,7 @@ class Popolo(StrictBaseModel):
 
     @classmethod
     def from_path(
-        cls, json_path: Union[Path, list[Path]], cross_validate: bool = True
+        cls, json_path: Path | list[Path], cross_validate: bool = True
     ) -> Self:
         if isinstance(json_path, Path):
             json_path = [json_path]
@@ -1891,9 +1950,7 @@ class Popolo(StrictBaseModel):
         return base
 
     @classmethod
-    def from_url(
-        cls, url: Union[str, list[str]], cross_validate: bool = True
-    ) -> Popolo:
+    def from_url(cls, url: str | list[str], cross_validate: bool = True) -> Popolo:
         if isinstance(url, str):
             url = [url]
 
@@ -1920,7 +1977,7 @@ class Popolo(StrictBaseModel):
 
     @classmethod
     def from_parlparse(
-        cls, *, extras: Optional[list[str]] = None, branch: str = "master"
+        cls, *, extras: list[str] | None = None, branch: str = "master"
     ) -> Popolo:
         url_format = "https://raw.githubusercontent.com/mysociety/parlparse/{branch}/members/{file}"
 

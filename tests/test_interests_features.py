@@ -36,7 +36,8 @@ def test_slugify_produces_stable_machine_keys():
 )
 def test_detail_infers_metadata_from_python_value(value, expected_type):
     """Verify detail infers metadata from python value."""
-    detail = RegmemDetail[type(value)](display_as="Display Name", value=value)
+    detail_class = RegmemDetail.parameterized_class_from_str(expected_type)
+    detail = detail_class(display_as="Display Name", value=value)
 
     assert detail.slug == "display_name"
     assert detail.type == expected_type
@@ -79,6 +80,7 @@ def test_detail_group_append_extend_and_source_override():
     group.extend([second], source="imported")
 
     assert len(group) == 2
+    assert group[:] == [first, second]
     assert group[0].source == "manual"
     assert group[1].source == "imported"
     assert group.detail_dict() == {"one": "1", "two": 2}
@@ -102,6 +104,21 @@ def test_parameterized_detail_lookup_supports_serialized_types():
     assert (
         RegmemDetail.parameterized_class_from_str("container")
         == RegmemDetail[list[RegmemDetailGroup]]
+    )
+
+
+def test_entry_serializes_nested_details_without_warnings() -> None:
+    """
+    Adding a list must preserve the container specialization during serialization.
+    """
+    entry = RegmemEntry(id="entry-1", content="Trip")
+    group = RegmemDetailGroup(root=[RegmemDetail[float](slug="cost", value=1.5)])
+    entry.add_details(trips=[group], empty=[])
+    assert isinstance(entry.details[0], RegmemDetailContainer)
+    assert isinstance(entry.details[1], RegmemDetailContainer)
+    assert (
+        RegmemEntry.model_validate_json(entry.model_dump_json(warnings="error")).details
+        == entry.details
     )
 
 
@@ -136,9 +153,12 @@ def test_entry_details_can_be_found_by_each_public_key():
         ]
     )
 
-    assert entry.get_detail("employer").source == "researcher"  # type: ignore[union-attr]
-    assert entry.get_detail("Company number").value == "1234"  # type: ignore[union-attr]
-    assert entry.get_detail(CommonKey.COMPANIES_HOUSE).slug == "company_number"  # type: ignore[union-attr]
+    employer = entry.get_detail("employer")
+    assert employer is not None and employer.source == "researcher"
+    company = entry.get_detail("Company number")
+    assert company is not None and company.value == "1234"
+    assert entry.get_detail(CommonKey.COMPANIES_HOUSE) is company
+    assert company.slug == "company_number"
     assert entry.get_detail_value("amount") == Decimal("42.00")
     assert entry.get_detail_value("missing") is None
     assert entry.details_dict() == {

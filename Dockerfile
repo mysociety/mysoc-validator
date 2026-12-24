@@ -1,4 +1,4 @@
-FROM python:3.9-bullseye
+FROM python:3.11-trixie
 
 ENV DEBIAN_FRONTEND noninteractive
 ENV POETRY_VERSION 2.2.1
@@ -9,4 +9,4 @@ RUN curl -sSL https://install.python-poetry.org | python - && \
     poetry config virtualenvs.create false && \
     poetry self add poetry-bumpversion && \
     poetry install --no-root && \
-    echo "/workspaces/mysoc-popolo/src/" > /usr/local/lib/python3.9/site-packages/mysoc_popolo.pth
+    echo "/workspaces/mysoc-validator/src/" > /usr/local/lib/python3.11/site-packages/mysoc_validator.pth

@@ -14,6 +14,7 @@ from mysoc_validator.models.popolo import (
     Person,
     PersonRedirect,
     Popolo,
+    PopoloAmbiguousError,
     Post,
 )
 
@@ -135,7 +136,17 @@ def test_lookup_historical_name_ambiguous_raises():
             end_date=iso("2001-01-01"),
         )
 
-    with pytest.raises(ValueError):
+    matches = popolo.persons.matching_names(
+        "Ambiguous Historical Name",
+        chamber_id=Chamber.COMMONS,
+        date=iso("2022-07-31"),
+        include_historical_names=True,
+    )
+    assert sorted(person.id for person in matches) == [person_a.id, person_b.id]
+    assert not popolo.persons.matching_names(
+        "Ambiguous Historical Name", chamber_id=Chamber.COMMONS, date=iso("2022-07-31")
+    )
+    with pytest.raises(PopoloAmbiguousError):
         popolo.persons.from_name(
             "Ambiguous Historical Name",
             chamber_id=Chamber.COMMONS,
@@ -511,9 +522,10 @@ def test_duplicate_organization_rejected(popolo_data: Popolo):
 def test_duplicate_membership_redirect_rejected(popolo_data: Popolo):
     """Appending a MembershipRedirect whose ID already exists should raise ValueError."""
     redirects = popolo_data.memberships.redirects()
-    if not redirects:
-        pytest.skip("No membership redirects in data")
-    existing = redirects[0]
-    dup = MembershipRedirect(id=existing.id, redirect=existing.redirect)
+    if redirects:
+        dup = redirects[0].model_copy()
+    else:
+        first, second = popolo_data.memberships.root[:2]
+        dup = MembershipRedirect(id=first.id, redirect=second.id)
     with pytest.raises(ValueError, match="Duplicate MembershipRedirect id"):
         popolo_data.memberships.append(dup)

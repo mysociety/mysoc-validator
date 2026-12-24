@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Literal, get_args
 
 import pytest
+from pydantic import ValidationError
 from mysoc_validator.models.popolo import (
     Area,
     Membership,
@@ -11,7 +12,7 @@ from mysoc_validator.models.popolo import (
     Popolo,
     Post,
 )
-from mysoc_validator.models.popolo_extras import LocalisedLabelsExtra
+from mysoc_validator.models.popolo_extras import Extra, LocalisedLabelsExtra
 
 SUPPLEMENTAL_POPOLO = {
     "organizations": [
@@ -239,3 +240,14 @@ def test_organization_abstract_and_description_are_localisable():
     assert organization.get_localised_value("abstract", "en") == "A finance committee"
     assert organization.get_localised_value("abstract", "cy") == organization.abstract
     assert organization.get_localised_value("description", "cy") == "Disgrifiad hir"
+
+
+def test_invalid_extra_assignment_preserves_localised_values() -> None:
+    """
+    Reject incompatible extras before replacing the existing concrete model.
+    """
+    organization = Organization(id="example", name="Example")
+    organization.set_localised_value("name", "cy", "Enghraifft")
+    with pytest.raises(ValidationError):
+        setattr(organization, "extra", Extra())
+    assert organization.get_localised_value("name", "cy") == "Enghraifft"

@@ -1,15 +1,16 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 from datetime import date
 from enum import Enum
 from pathlib import Path
-from typing import Annotated, Optional
+from typing import Annotated
 from urllib.parse import urlparse
 
-import click
 import rich
 import typer
 from tqdm import tqdm
-from trogon.trogon import Trogon  # type: ignore
+from trogon import Trogon
 
 from .models.consts import MembershipReason
 from .models.dates import FixedDate
@@ -21,8 +22,8 @@ from .models.xml_interests import Register
 
 @dataclass
 class URLorPath:
-    url: Optional[str] = None
-    path: Optional[Path] = None
+    url: str | None = None
+    path: Path | None = None
 
     def __str__(self):
         if self.url:
@@ -31,24 +32,7 @@ class URLorPath:
             return str(self.path)
 
 
-def init_tui(app: typer.Typer, name: Optional[str] = None):
-    """
-    Here to fix the typing error for 3.9 in trogon.
-    """
-
-    def wrapped_tui():
-        Trogon(
-            typer.main.get_group(app),
-            app_name=name,
-            click_context=click.get_current_context(),
-        ).run()
-
-    app.command("tui", help="Open Textual TUI.")(wrapped_tui)
-
-    return app
-
-
-def find_people_json(root: Path = Path(".")) -> Optional[Path]:
+def find_people_json(root: Path = Path(".")) -> Path | None:
     # if in the right folder
     in_folder = root / "people.json"
 
@@ -110,10 +94,15 @@ XmlPath = Annotated[
         parser=Path, help="Path to the XML file, or folder containing XML files"
     ),
 ]
-OptionalDate = Annotated[Optional[date], typer.Option(parser=date.fromisoformat)]
+OptionalDate = Annotated[date | None, typer.Option(parser=date.fromisoformat)]
 
 app = typer.Typer()
-init_tui(app)
+
+
+@app.command(help="Open Textual TUI.")
+def tui(ctx: typer.Context) -> None:
+    Trogon(typer.main.get_group(app), click_context=ctx).run()
+
 
 transcript_app = typer.Typer(help="Commands for Transcript files")
 interests_app = typer.Typer(help="Commands for Register of Interests files")
@@ -243,7 +232,7 @@ def change_party(
     new_party_id: str = "",
     change_date: OptionalDate = None,
     change_reason: MembershipReason = MembershipReason.CHANGED_PARTY,
-    source_url: Optional[str] = None,
+    source_url: str | None = None,
 ):
     """
     Change the party for a given person id
@@ -270,7 +259,7 @@ def remove_whip(
     file: PopoloPath = Path("."),
     person_id: PersonID = "",
     change_date: OptionalDate = None,
-    source_url: Optional[str] = None,
+    source_url: str | None = None,
 ):
     """
     Remove the whip for a given person id
@@ -290,7 +279,7 @@ def restore_whip(
     file: PopoloPath = Path("."),
     person_id: PersonID = "",
     change_date: OptionalDate = None,
-    source_url: Optional[str] = None,
+    source_url: str | None = None,
 ):
     """
     Restore the whip for a given person id
