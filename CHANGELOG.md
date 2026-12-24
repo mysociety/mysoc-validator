@@ -9,12 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Support Scottish committee report IDs.
+
 ### Changed
 
 - Raised the minimum supported Python version from 3.9 to 3.11.
 
 ### Fixed
 
+- Accept MSP and other representative objects directly in vote lists.
 - Support float lookup and preserve nested register detail types when adding and serializing groups.
 - Validate Popolo extra assignments before replacing existing localised values.
 

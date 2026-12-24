@@ -34,7 +34,10 @@ from .xml_base import (
 
 T = TypeVar("T", bound=BaseXMLModel)
 
-gid_pattern = r"^uk\.org\.publicwhip\/[a-z-]+(\/(en|cy))?\/\d{4}-\d{2}-\d{2}[a-z]?\.[A-Za-z0-9-]+\.[A-Za-z0-9]+"
+gid_pattern = (
+    r"^uk\.org\.publicwhip/(?:[a-z-]+(?:/(?:en|cy))?|spor/[a-z0-9]+(?:-[a-z0-9]+)*)/"
+    r"\d{4}-\d{2}-\d{2}[a-z]?\.[A-Za-z0-9-]+\.[A-Za-z0-9]+"
+)
 agreement_gid_pattern = (
     r"uk\.org\.publicwhip\/[a-z]+\/\d{4}-\d{2}-\d{2}[a-z]?\.\d+\.\d+\.a\.\d+"
 )
@@ -225,10 +228,15 @@ class RepName(
     name: TextStr
 
 
-def seperate_out_msp(value: Any) -> str:
-    if value["@tag"] == "mspname":
-        return "msp"
-    return "rep"
+def separate_out_msp(value: Any) -> str:
+    """
+    Discriminate both XML dictionaries and already constructed representatives.
+    """
+    return "msp" if extract_tag(value) == "mspname" else "rep"
+
+
+# Keep imports using the original spelling working.
+seperate_out_msp = separate_out_msp
 
 
 class RepList(
@@ -254,7 +262,7 @@ class RepList(
     items: Items[
         Annotated[
             Annotated[MSPName, Tag("msp")] | Annotated[RepName, Tag("rep")],
-            Discriminator(seperate_out_msp),
+            Discriminator(separate_out_msp),
         ]
     ] = Field(
         validation_alias=AliasChoices("items", "@children"),
@@ -295,11 +303,12 @@ class Division(StrictBaseXMLModel, tags=["division"]):
 
 def extract_tag(v: Any) -> str:
     if isinstance(v, dict):
-        return v["@tag"]
-    elif hasattr(v, "tag"):
-        return v.tag
+        tag = v.get("@tag", v.get("tag"))
     else:
+        tag = getattr(v, "tag", None)
+    if not isinstance(tag, str):
         raise ValueError(f"Cannot extract tag from {v}")
+    return tag
 
 
 class HeaderSpeechTuple(NamedTuple):

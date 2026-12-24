@@ -11,7 +11,7 @@ from mysoc_validator.models.transcripts import (
     Speech,
     Transcript,
     extract_tag,
-    seperate_out_msp,
+    separate_out_msp,
 )
 from mysoc_validator.models.xml_base.xml_base import (
     convert_to_forward_refs,
@@ -222,8 +222,8 @@ def test_transcript_discriminators_accept_dicts_and_models():
     assert extract_tag(heading) == "major-heading"
     with pytest.raises(ValueError, match="Cannot extract tag"):
         extract_tag("speech")
-    assert seperate_out_msp({"@tag": "mspname"}) == "msp"
-    assert seperate_out_msp({"@tag": "mpname"}) == "rep"
+    assert separate_out_msp({"@tag": "mspname"}) == "msp"
+    assert separate_out_msp({"@tag": "mpname"}) == "rep"
 
 
 class Colour(StrEnum):

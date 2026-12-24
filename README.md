@@ -189,6 +189,10 @@ transcript_file = Path("data", "debates2023-03-28d.xml")
 transcript = Transcript.from_xml_path(transcript_file)
 ```
 
+Scottish report IDs can include one committee slug after `spor/`.
+
+Pass `MSPName` or `RepName` objects directly to `RepList(items=..., vote=...)`.
+
 ## Register of Interests
 
 Python validator and handler for 'publicwhip' style interests format. 
