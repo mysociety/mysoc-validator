@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 
 import pytest
 from lxml import etree
@@ -12,6 +13,7 @@ from mysoc_validator.models.transcripts import (
     MinorHeading,
     MSPName,
     RepList,
+    RepName,
     Speech,
     SpeechItem,
     Transcript,
@@ -108,6 +110,44 @@ def test_division_construction_and_aliases() -> None:
     division = Division(
         id="d", date="2025-03-27", divnumber=1, count=count, representatives=[group]
     )
+    division.validate_counts()
     xml = division.model_dump_xml()
     assert 'spoiledvotes="0"' in xml
     assert Division.model_validate_xml(xml) == division
+    count.ayes = 3
+    with pytest.raises(ValueError, match="ayes"):
+        division.validate_counts()
+
+
+def test_division_count_groups() -> None:
+    """
+    Combine synonymous votes and keep tellers separate from ordinary voters.
+    """
+    member = RepName(name="Example", vote="aye", proxy="proxy")
+    teller = RepName(name="Teller", vote="aye", teller="yes")
+    groups = [
+        RepList(vote="aye", items=[member, teller]),
+        RepList(
+            vote="for", items=[MSPName(name="MSP", vote="for", person_id="unknown")]
+        ),
+        RepList(vote="against"),
+        RepList(vote="abstain", items=[RepName(name="A", vote="abstain")]),
+        RepList(vote="abstentions", items=[RepName(name="B", vote="abstentions")]),
+        RepList(vote="didnotvote", items=[RepName(name="C", vote="didnotvote")]),
+        RepList(vote="spoiledvotes"),
+        RepList(vote="not-content", items=[RepName(name="D", vote="not-content")]),
+    ]
+    assert DivisionCount.from_representatives(groups) == DivisionCount(
+        ayes=2, tellerayes=1, noes=0, neutral=2, absent=1, spoiled=0, not_content=1
+    )
+
+
+def test_scottish_division_counts() -> None:
+    """
+    Compare reported counts in the Scottish debate fixture with the named voters.
+    """
+    transcript = Transcript.from_xml_path(Path("data/sp-debates2026-03-13.xml"))
+    divisions = list(transcript.iter_type(Division))
+    assert divisions
+    for division in divisions:
+        division.validate_counts()

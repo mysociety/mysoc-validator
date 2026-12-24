@@ -225,6 +225,14 @@ Use `MixedContentHolder.from_text()` for unescaped plain text or
 text after inline children and excludes text outside the element.
 
 Pass `MSPName` or `RepName` objects directly to `RepList(items=..., vote=...)`.
+`DivisionCount.from_representatives(groups)` counts each entry by its group's
+vote, including proxies. It combines equivalent labels, treats `didnotvote`
+as absent and counts aye and no tellers marked `teller="yes"` separately.
+An empty group counts as zero. Omitted groups stay unset.
+
+Call `division.validate_counts()` to compare reported fields with the lists,
+treating missing groups as zero. It raises `ValueError` on a mismatch or
+missing count. Validation is opt-in because historical counting rules vary.
 
 ## Register of Interests
 

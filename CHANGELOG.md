@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Support Scottish committee report IDs, XML construction by Python field name and mixed content factories for text, XML fragments and lxml elements.
 - Add optional identifier lookup, distinct name candidates and specific Popolo lookup exceptions.
+- Calculate division totals from representative lists and check reported counts on request.
 
 ### Changed
 

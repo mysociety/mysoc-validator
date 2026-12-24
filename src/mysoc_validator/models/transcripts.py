@@ -5,7 +5,8 @@ Structure for handling a transcript file.
 from __future__ import annotations
 
 import datetime
-from collections.abc import Iterator
+from collections import Counter
+from collections.abc import Iterable, Iterator
 from typing import (
     Annotated,
     Any,
@@ -13,6 +14,7 @@ from typing import (
     Literal,
     NamedTuple,
     Protocol,
+    Self,
     TypeVar,
     runtime_checkable,
 )
@@ -179,6 +181,22 @@ class Speech(StrictBaseXMLModel, tags=["speech"]):
     )
 
 
+VOTE_COUNT_FIELDS = {
+    "aye": "ayes",
+    "for": "ayes",
+    "no": "noes",
+    "against": "noes",
+    "neutral": "neutral",
+    "abstain": "neutral",
+    "abstentions": "neutral",
+    "absent": "absent",
+    "didnotvote": "absent",
+    "spoiledvotes": "spoiled",
+    "content": "content",
+    "not-content": "not_content",
+}
+
+
 class DivisionCount(StrictBaseXMLModel, tags=["divisioncount"]):
     content: int | None = None
     not_content: int | None = Field(
@@ -199,6 +217,23 @@ class DivisionCount(StrictBaseXMLModel, tags=["divisioncount"]):
     )
     tellerayes: int | None = None
     tellernoes: int | None = None
+
+    @classmethod
+    def from_representatives(cls, groups: Iterable[RepList]) -> Self:
+        """
+        Count each listed voter once by group, including votes cast by proxy.
+        Aye and no tellers are reported separately. Omitted groups stay unset.
+        """
+        counts: Counter[str] = Counter()
+        for group in groups:
+            field = VOTE_COUNT_FIELDS[group.vote]
+            counts[field] += len(group.items)
+            if field in ("ayes", "noes"):
+                for voter in group.items:
+                    if isinstance(voter, RepName) and voter.teller == "yes":
+                        counts[field] -= 1
+                        counts[f"teller{field}"] += 1
+        return cls.model_validate(dict(counts))
 
 
 class MSPName(StrictBaseXMLModel, tags=["mspname"]):
@@ -299,6 +334,24 @@ class Division(StrictBaseXMLModel, tags=["division"]):
     count: AsAttrSingle[DivisionCount | None]
     rel_motions: AsAttr[list[Motion]] = []
     representatives: Items[RepList]
+
+    def validate_counts(self) -> None:
+        """
+        Check reported totals against the lists, treating missing groups as zero.
+        Historical divisions may use different counting rules, so this is opt-in.
+        """
+        if self.count is None:
+            raise ValueError("No division count to validate")
+        calculated = DivisionCount.from_representatives(self.representatives)
+        for field in DivisionCount.model_fields:
+            if field == "tag":
+                continue
+            reported = getattr(self.count, field)
+            actual = getattr(calculated, field) or 0
+            if reported is not None and reported != actual:
+                raise ValueError(
+                    f"Division {self.id}: {field} reports {reported}, counted {actual}"
+                )
 
 
 def extract_tag(v: Any) -> str:
