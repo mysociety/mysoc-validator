@@ -8,12 +8,11 @@ from typing import (
     ClassVar,
     Generic,
     Literal,
-    Optional,
+    Self,
     TypeVar,
 )
 
 from pydantic import BaseModel, ConfigDict, Field
-from typing_extensions import Self
 
 Language = Literal["en", "cy"]
 LocalisedField = TypeVar("LocalisedField", bound=str)
@@ -51,9 +50,10 @@ class BaseExtraMixin:
             BaseExtraMixin,
             ...,
         ):
-            extra: Optional[
+            extra: (
                 MembershipExtra
-            ] = None
+                | None
+            ) = None
 
             _extra_class: ClassVar[
                 type[Extra]
@@ -65,7 +65,7 @@ class BaseExtraMixin:
     _extra_class: ClassVar[type[Extra]]
 
     if TYPE_CHECKING:
-        extra: Optional[Extra]
+        extra: Extra | None
 
     def ensure_extra(self) -> Extra:
         """
@@ -102,7 +102,7 @@ class BaseExtraMixin:
     def get_extra_as(
         self,
         model: type[ExternalExtraModel],
-    ) -> Optional[ExternalExtraModel]:
+    ) -> ExternalExtraModel | None:
         """
         Validate ``extra`` against a project-specific model and return an
         instance of it.
@@ -133,7 +133,7 @@ class LocalisedLabelsMixin(
 
     def _localised_extra(
         self,
-    ) -> Optional[LocalisedLabelsExtra[LocalisedField]]:
+    ) -> LocalisedLabelsExtra[LocalisedField] | None:
         """
         Return ``extra`` as a localised-labels extra, if populated.
 
@@ -182,7 +182,7 @@ class LocalisedLabelsMixin(
         self,
         field: LocalisedField,
         language: Language,
-    ) -> Optional[str]:
+    ) -> str | None:
         """
         Get a localised value for a field, falling back to the canonical value
         if not found.

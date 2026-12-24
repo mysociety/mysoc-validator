@@ -1,9 +1,10 @@
+from __future__ import annotations
+
 import json
-from typing import Any, Generic, TypeVar, Union
+from typing import Any, Generic, TypeVar, dataclass_transform
 from typing import Literal as Literal
 
 from pydantic import AliasChoices, ConfigDict, Field
-from typing_extensions import dataclass_transform
 
 from .xml_base import BaseXMLModel, Items, XMLModelMeta
 
@@ -61,7 +62,7 @@ class PersonInfo(BaseXMLModel, metaclass=DefaultExtraForbid, tags=["personinfo"]
             delattr(self, "@children")
 
 
-InfoModel = TypeVar("InfoModel", bound=Union[ConsInfo, PersonInfo])
+InfoModel = TypeVar("InfoModel", bound=ConsInfo | PersonInfo)
 
 
 class InfoCollection(BaseXMLModel, Generic[InfoModel], tags=["twfy", "publicwhip"]):

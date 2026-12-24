@@ -5,18 +5,15 @@ Structure for handling a transcript file.
 from __future__ import annotations
 
 import datetime
+from collections.abc import Iterator
 from typing import (
     Annotated,
     Any,
     ClassVar,
-    Iterator,
     Literal,
     NamedTuple,
-    Optional,
     Protocol,
-    Type,
     TypeVar,
-    Union,
     runtime_checkable,
 )
 
@@ -74,9 +71,9 @@ class OralHeading(StrictBaseXMLModel, tags=["oral-heading"]):
 
 class MajorHeading(StrictBaseXMLModel, tags=["major-heading"]):
     id: GIDPattern
-    nospeaker: Optional[str] = None
-    colnum: Optional[str] = None
-    time: Optional[str] = None
+    nospeaker: str | None = None
+    colnum: str | None = None
+    time: str | None = None
     url: str = ""
     content: MixedContent
 
@@ -86,10 +83,10 @@ class MajorHeading(StrictBaseXMLModel, tags=["major-heading"]):
 
 class MinorHeading(StrictBaseXMLModel, tags=["minor-heading"]):
     id: GIDPattern
-    nospeaker: Optional[str] = None
-    colnum: Optional[str] = None
-    time: Optional[str] = None
-    url: Optional[str] = None
+    nospeaker: str | None = None
+    colnum: str | None = None
+    time: str | None = None
+    url: str | None = None
     content: MixedContent
 
     def __str__(self):
@@ -101,12 +98,12 @@ class Source(StrictBaseXMLModel, tags=["source"]):
 
 
 class SpeechItem(StrictBaseXMLModel, tags=["speech.*", "ques.*", "reply.*"]):
-    pid: Optional[str] = None
-    qnum: Optional[str] = None
-    class_: Optional[str] = Field(
+    pid: str | None = None
+    qnum: str | None = None
+    class_: str | None = Field(
         validation_alias="class", serialization_alias="class", default=None
     )
-    pwmotiontext: Optional[str] = None
+    pwmotiontext: str | None = None
     content: MixedContent
 
     def __str__(self):
@@ -115,16 +112,16 @@ class SpeechItem(StrictBaseXMLModel, tags=["speech.*", "ques.*", "reply.*"]):
 
 class Question(StrictBaseXMLModel, tags=["ques"]):
     id: GIDPattern
-    speakername: Optional[str] = None
-    person_id: Optional[str] = Field(pattern=person_or_member_id_pattern, default=None)
-    member_id: Optional[Annotated[str, Field(pattern=member_id_pattern)]] = Field(
+    speakername: str | None = None
+    person_id: str | None = Field(pattern=person_or_member_id_pattern, default=None)
+    member_id: Annotated[str, Field(pattern=member_id_pattern)] | None = Field(
         validation_alias=AliasChoices("speakerid"),
         serialization_alias="speakerid",
         pattern=member_id_pattern,
         default=None,
     )
-    spid: Optional[str] = None
-    url: Optional[str] = None
+    spid: str | None = None
+    url: str | None = None
     items: Items[SpeechItem]
 
     def __str__(self):
@@ -133,15 +130,15 @@ class Question(StrictBaseXMLModel, tags=["ques"]):
 
 class Reply(StrictBaseXMLModel, tags=["reply"]):
     id: GIDPattern
-    speakername: Optional[str] = None
-    person_id: Optional[str] = Field(pattern=person_or_member_id_pattern, default=None)
-    member_id: Optional[Annotated[str, Field(pattern=member_id_pattern)]] = Field(
+    speakername: str | None = None
+    person_id: str | None = Field(pattern=person_or_member_id_pattern, default=None)
+    member_id: Annotated[str, Field(pattern=member_id_pattern)] | None = Field(
         validation_alias=AliasChoices("speakerid"),
         serialization_alias="speakerid",
         pattern=member_id_pattern,
         default=None,
     )
-    url: Optional[str] = None
+    url: str | None = None
     items: Items[SpeechItem]
 
     def __str__(self):
@@ -151,27 +148,27 @@ class Reply(StrictBaseXMLModel, tags=["reply"]):
 class Speech(StrictBaseXMLModel, tags=["speech"]):
     id: GIDPattern
     type: str = ""
-    nospeaker: Optional[str] = None
-    speakername: Optional[str] = None
-    speakeroffice: Optional[str] = None
-    error: Optional[str] = None
-    speech_type: Optional[str] = Field(
+    nospeaker: str | None = None
+    speakername: str | None = None
+    speakeroffice: str | None = None
+    error: str | None = None
+    speech_type: str | None = Field(
         validation_alias="speech", serialization_alias="speech", default=None
     )
-    person_id: Optional[str] = Field(pattern=person_or_member_id_pattern, default=None)
-    member_id: Optional[Annotated[str, Field(pattern=member_id_pattern)]] = Field(
+    person_id: str | None = Field(pattern=person_or_member_id_pattern, default=None)
+    member_id: Annotated[str, Field(pattern=member_id_pattern)] | None = Field(
         validation_alias=AliasChoices("speakerid"),
         serialization_alias="speakerid",
         pattern=member_id_pattern,
         default=None,
     )
-    colnum: Optional[str] = None
-    time: Optional[str] = None
-    url: Optional[str] = None
-    oral_qnum: Optional[str] = Field(
+    colnum: str | None = None
+    time: str | None = None
+    url: str | None = None
+    oral_qnum: str | None = Field(
         validation_alias="oral-qnum", serialization_alias="oral-qnum", default=None
     )
-    original_lang: Optional[str] = None
+    original_lang: str | None = None
     items: Items[SpeechItem] = Field(
         validation_alias=AliasChoices("items", "@children"),
         serialization_alias="@children",
@@ -180,27 +177,25 @@ class Speech(StrictBaseXMLModel, tags=["speech"]):
 
 
 class DivisionCount(StrictBaseXMLModel, tags=["divisioncount"]):
-    content: Optional[int] = None
-    not_content: Optional[int] = Field(
+    content: int | None = None
+    not_content: int | None = Field(
         default=None, validation_alias="not-content", serialization_alias="not-content"
     )
-    ayes: Optional[int] = Field(
-        validation_alias=AliasChoices("ayes", "for"), default=None
-    )
-    noes: Optional[int] = Field(
+    ayes: int | None = Field(validation_alias=AliasChoices("ayes", "for"), default=None)
+    noes: int | None = Field(
         validation_alias=AliasChoices("noes", "against"), default=None
     )
-    neutral: Optional[int] = Field(
+    neutral: int | None = Field(
         validation_alias=AliasChoices("neutral", "abstentions"), default=None
     )
-    absent: Optional[int] = Field(validation_alias=AliasChoices("absent"), default=None)
-    spoiled: Optional[int] = Field(
+    absent: int | None = Field(validation_alias=AliasChoices("absent"), default=None)
+    spoiled: int | None = Field(
         validation_alias=AliasChoices("spoiledvotes"),
         serialization_alias="spoiledvotes",
         default=None,
     )
-    tellerayes: Optional[int] = None
-    tellernoes: Optional[int] = None
+    tellerayes: int | None = None
+    tellernoes: int | None = None
 
 
 class MSPName(StrictBaseXMLModel, tags=["mspname"]):
@@ -210,23 +205,23 @@ class MSPName(StrictBaseXMLModel, tags=["mspname"]):
         pattern=person_or_member_id_pattern,
     )  # scotland uses id rather than person_id
     vote: str
-    proxy: Optional[str] = None
+    proxy: str | None = None
     name: TextStr
 
 
 class RepName(
     StrictBaseXMLModel, tags=["repname", "mpname", "msname", "mlaname", "lord"]
 ):
-    person_id: Optional[str] = Field(pattern=person_or_member_id_pattern, default=None)
-    member_id: Optional[str] = Field(
+    person_id: str | None = Field(pattern=person_or_member_id_pattern, default=None)
+    member_id: str | None = Field(
         validation_alias=AliasChoices("id"),
         serialization_alias="id",
         pattern=member_id_pattern,
         default=None,
     )
     vote: str
-    teller: Optional[str] = None
-    proxy: Optional[str] = None
+    teller: str | None = None
+    proxy: str | None = None
     name: TextStr
 
 
@@ -258,7 +253,7 @@ class RepList(
     ]
     items: Items[
         Annotated[
-            Union[Annotated[MSPName, Tag("msp")], Annotated[RepName, Tag("rep")]],
+            Annotated[MSPName, Tag("msp")] | Annotated[RepName, Tag("rep")],
             Discriminator(seperate_out_msp),
         ]
     ] = Field(
@@ -285,15 +280,15 @@ class Agreement(StrictBaseXMLModel, tags=["agreement"]):
 
 class Division(StrictBaseXMLModel, tags=["division"]):
     id: str = Field(validation_alias=AliasChoices("id", "division_id"))
-    nospeaker: Optional[bool] = None
+    nospeaker: bool | None = None
     date: str = Field(
         validation_alias=AliasChoices("divdate", "date"), serialization_alias="divdate"
     )
     divnumber: int
-    colnum: Optional[int] = None
-    time: Optional[str] = None
-    url: Optional[str] = None
-    count: AsAttrSingle[Optional[DivisionCount]]
+    colnum: int | None = None
+    time: str | None = None
+    url: str | None = None
+    count: AsAttrSingle[DivisionCount | None]
     rel_motions: AsAttr[list[Motion]] = []
     representatives: Items[RepList]
 
@@ -308,37 +303,35 @@ def extract_tag(v: Any) -> str:
 
 
 class HeaderSpeechTuple(NamedTuple):
-    major_heading: Optional[MajorHeading]
-    minor_heading: Optional[MinorHeading]
+    major_heading: MajorHeading | None
+    minor_heading: MinorHeading | None
     speech: Speech
     speech_index: int
 
 
 class Transcript(StrictBaseXMLModel, tags=["publicwhip"]):
-    Chamber: ClassVar[Type[Chamber]] = Chamber
-    TranscriptType: ClassVar[Type[TranscriptType]] = TranscriptType
-    scraper_version: Optional[str] = Field(
+    Chamber: ClassVar[type[Chamber]] = Chamber
+    TranscriptType: ClassVar[type[TranscriptType]] = TranscriptType
+    scraper_version: str | None = Field(
         default=None,
         validation_alias=AliasChoices(
             "scraper_version", "scraperversion", "scrapeversion"
         ),
         serialization_alias="scraperversion",
     )
-    latest: Optional[str] = Field(default=None)
+    latest: str | None = Field(default=None)
     items: Items[
         Annotated[
-            Union[
-                Annotated[Speech, Tag("speech")],
-                Annotated[Division, Tag("division")],
-                Annotated[GIDRedirect, Tag("gidredirect")],
-                Annotated[OralHeading, Tag("oral-heading")],
-                Annotated[MajorHeading, Tag("major-heading")],
-                Annotated[MinorHeading, Tag("minor-heading")],
-                Annotated[Agreement, Tag("agreement")],
-                Annotated[Source, Tag("source")],
-                Annotated[Question, Tag("ques")],
-                Annotated[Reply, Tag("reply")],
-            ],
+            Annotated[Speech, Tag("speech")]
+            | Annotated[Division, Tag("division")]
+            | Annotated[GIDRedirect, Tag("gidredirect")]
+            | Annotated[OralHeading, Tag("oral-heading")]
+            | Annotated[MajorHeading, Tag("major-heading")]
+            | Annotated[MinorHeading, Tag("minor-heading")]
+            | Annotated[Agreement, Tag("agreement")]
+            | Annotated[Source, Tag("source")]
+            | Annotated[Question, Tag("ques")]
+            | Annotated[Reply, Tag("reply")],
             Discriminator(extract_tag),
         ]
     ]
@@ -355,7 +348,7 @@ class Transcript(StrictBaseXMLModel, tags=["publicwhip"]):
         )
         return cls.from_xml_path(file_path)
 
-    def iter_type(self, type: Type[T]) -> Iterator[T]:
+    def iter_type(self, type: type[T]) -> Iterator[T]:
         return (item for item in self.items if isinstance(item, type))
 
     def iter_speeches(self):

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from mysoc_validator import (
     Popolo,
     RegmemRegister,

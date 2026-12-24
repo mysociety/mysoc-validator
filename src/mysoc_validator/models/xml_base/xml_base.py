@@ -5,23 +5,22 @@ import json
 import sys
 from enum import Enum
 from pathlib import Path
-from types import GenericAlias
+from types import GenericAlias, UnionType
 from typing import (
     Annotated,
     Any,
     ClassVar,
     ForwardRef,
-    Optional,
+    Self,
     TypeVar,
+    Union,
     cast,
+    dataclass_transform,
     get_args,
     get_origin,
 )
 from typing import (
     Literal as Literal,
-)
-from typing import (
-    Union as Union,
 )
 
 import requests
@@ -39,7 +38,6 @@ from pydantic._internal._generics import PydanticGenericMetadata
 from pydantic._internal._model_construction import ModelMetaclass
 from pydantic.functional_serializers import WrapSerializer
 from pydantic.functional_validators import BeforeValidator
-from typing_extensions import Self, dataclass_transform
 
 from ..._annotations import get_namespace_annotations
 from .xml_to_json import json_to_xml, xml_to_json
@@ -64,15 +62,13 @@ def str_from_xml_path(path: Path) -> str:
 def extract_real_classes(annotation: Any) -> list[type]:
     """
     Extract all the real classes possible from a generic construct.
-    e.g. Union[str, int] -> [str, int]
-    Optional[list[dict[str, int]]] -> [str, int]
+    For example, list[str | int] | None yields str, int and NoneType.
     """
     real_classes: list[type] = []
 
-    # Check if the annotation is a generic type like Union, Optional, or list
     origin = get_origin(annotation)
 
-    if origin is Union or origin is Optional or origin is list:
+    if origin in (Union, UnionType, list):
         # Recursively analyze the arguments inside the generic type
         for arg in get_args(annotation):
             real_classes.extend(extract_real_classes(arg))
@@ -87,8 +83,8 @@ def extract_real_classes(annotation: Any) -> list[type]:
 
 def convert_to_forward_refs(
     type_hint: str,
-    local_scope: Optional[dict[str, Any]] = None,
-    global_scope: Optional[dict[str, Any]] = None,
+    local_scope: dict[str, Any] | None = None,
+    global_scope: dict[str, Any] | None = None,
 ) -> Any:
     """
     Similar to pydantic behind the scenes, get
@@ -105,6 +101,8 @@ def convert_to_forward_refs(
             value = _convert_type(node.value)
             slice_val = _convert_type(node.slice)
             return value[slice_val]
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+            return _convert_type(node.left) | _convert_type(node.right)
         elif isinstance(node, ast.Name):
             type_name = node.id
             try:
@@ -164,7 +162,7 @@ class XMLModelMeta(ModelMetaclass):
         __pydantic_generic_metadata__: PydanticGenericMetadata | None = None,
         __pydantic_reset_parent_namespace__: bool = True,
         _create_model_module: str | None = None,
-        tags: Optional[list[str]] = None,
+        tags: list[str] | None = None,
         abstract_level: int = 1,
         **kwargs: Any,
     ) -> type:
@@ -266,7 +264,7 @@ class BaseXMLModel(BaseModel, metaclass=XMLModelMeta):
 
     @field_validator("tag")
     @classmethod
-    def check_tag(cls, value: Optional[str]):
+    def check_tag(cls, value: str | None):
         if not isinstance(value, str):
             literal_list = cls.model_fields["name"].annotation
             options = list(get_args(literal_list))
@@ -334,7 +332,7 @@ class BaseXMLModel(BaseModel, metaclass=XMLModelMeta):
 
     @classmethod
     def from_xml_path(
-        cls, path: Path, extra: Optional[Literal["forbid", "allow", "ignore"]] = None
+        cls, path: Path, extra: Literal["forbid", "allow", "ignore"] | None = None
     ) -> Self:
         if extra is None:
             return cls.model_validate_xml(str_from_xml_path(path))
@@ -377,7 +375,7 @@ Tag = Annotated[
 ]
 
 
-def single_item_list(items: Union[list[T], T]) -> T:
+def single_item_list(items: list[T] | T) -> T:
     if not isinstance(items, list):
         return items
 
@@ -396,7 +394,7 @@ def escape_stored_dict(v: dict[Any, Any]) -> dict[Any, Any]:
     return v
 
 
-def escape_stored_dict_str(v: Union[dict[Any, Any], str]) -> str:
+def escape_stored_dict_str(v: dict[Any, Any] | str) -> str:
     if isinstance(v, list):
         if len(v) > 1:
             raise ValueError("Expected a single item list")

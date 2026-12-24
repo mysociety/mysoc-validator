@@ -76,8 +76,10 @@ And we get:
     ],
 }"""
 
+from __future__ import annotations
+
 import json
-from typing import Annotated, Any, Dict, List
+from typing import Annotated, Any
 
 from lxml import etree
 
@@ -140,10 +142,10 @@ def array_overlap(a: list[str], b: list[str]) -> bool:
 
 def element_to_dict(
     element: EtreeElement,
-    tag_as_attr: List[str],
-    mixed_content: List[str],
+    tag_as_attr: list[str],
+    mixed_content: list[str],
     parent_tag: str = "",
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     converts an etree element to a dictionary following the rules of this approach.
     """
@@ -204,7 +206,7 @@ def element_to_dict(
 
 
 def xml_to_json(
-    text: str, tag_as_attr: List[str] = [], mixed_content: List[str] = []
+    text: str, tag_as_attr: list[str] = [], mixed_content: list[str] = []
 ) -> str:
     # remove all new lines and indents
     text = "".join([x.lstrip() for x in text.split("\n")])
@@ -215,7 +217,7 @@ def xml_to_json(
 
 
 def dict_to_etree(
-    data: dict[str, Any], tag_as_attr: List[str] = [], mixed_content: List[str] = []
+    data: dict[str, Any], tag_as_attr: list[str] = [], mixed_content: list[str] = []
 ) -> EtreeElement:
     element = etree.Element(data["@tag"])
     for key, value in data.items():

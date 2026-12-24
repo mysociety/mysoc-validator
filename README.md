@@ -22,7 +22,7 @@ python -m mysoc_validator transcript validate path-to-*.xml --glob
 python -m mysoc_validator interests validate path-to-interests.xml
 ```
 
-To see all options use `python -m mysoc_validator --help` or `python -m mysoc_validator popolo tui`.
+To see all options use `python -m mysoc_validator --help` or `python -m mysoc_validator tui`.
 
 Or if using uvx (don't need to install first):
 
@@ -230,16 +230,14 @@ And this is an example of creating a more bespoke model for a particular file.
 Subclassing `PersonInfo` switches the 'extras' setting from 'allow' to 'forbid'. 
 
 ```python 
-from typing import Optional
-
 from mysoc_validator.models.info import InfoCollection, PersonInfo, ConsInfo
 
 class SocialInfo(PersonInfo):
-    facebook_page: Optional[str] = None
-    twitter_username: Optional[str]= None
-    bluesky_handle: Optional[str]= None
-    instagram_username: Optional[str] = None
-    threads_username: Optional[str] = None
+    facebook_page: str | None = None
+    twitter_username: str | None = None
+    bluesky_handle: str | None = None
+    instagram_username: str | None = None
+    threads_username: str | None = None
 
 social_media_links = InfoCollection[SocialInfo].from_parlparse("social-media-commons")
 ```

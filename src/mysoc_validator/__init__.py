@@ -2,6 +2,8 @@
 mysoc democracy validation models
 """
 
+from __future__ import annotations
+
 from .models.info import ConsInfo, InfoCollection, PersonInfo
 from .models.interests import RegmemRegister
 from .models.popolo import Popolo

@@ -14,6 +14,7 @@ from mysoc_validator.models.transcripts import (
     seperate_out_msp,
 )
 from mysoc_validator.models.xml_base.xml_base import (
+    convert_to_forward_refs,
     extract_real_classes,
     str_from_xml_path,
 )
@@ -112,6 +113,8 @@ def test_extract_real_classes_flattens_nested_annotations():
         int,
         type(None),
     ]
+    annotation = convert_to_forward_refs("list[str | int] | None")
+    assert extract_real_classes(annotation) == [str, int, type(None)]
     assert extract_real_classes(Annotated[list[str], "metadata"]) == [str]
 
 

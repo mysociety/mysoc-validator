@@ -3,11 +3,11 @@ Run meta tests on package (apply to muliple packages)
 
 """
 
+import tomllib
 from pathlib import Path
 from typing import Literal
 
 import mysoc_validator as package
-import toml
 from mysoc_validator.models.xml_base import AttrStr, BaseXMLModel, TextStr
 from mysoc_validator.utils.parlparse.enum_helpers import StrEnum
 
@@ -52,7 +52,7 @@ def test_versions_are_in_sync():
     """Checks if the pyproject.toml and package.__init__.py __version__ are in sync."""
 
     path = Path(__file__).resolve().parents[1] / "pyproject.toml"
-    pyproject = toml.loads(open(str(path), encoding="utf-8").read())
+    pyproject = tomllib.loads(path.read_text(encoding="utf-8"))
     pyproject_version = pyproject["tool"]["poetry"]["version"]
 
     package_init_version = package.__version__

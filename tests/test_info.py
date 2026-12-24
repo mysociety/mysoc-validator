@@ -1,5 +1,3 @@
-from typing import Optional
-
 import pytest
 from mysoc_validator import ConsInfo, InfoCollection, PersonInfo
 from mysoc_validator.models.xml_base import AsAttrStr, XMLDict
@@ -7,15 +5,15 @@ from pydantic import ValidationError
 
 
 class SocialInfo(PersonInfo):
-    facebook_page: Optional[str] = None
-    twitter_username: Optional[str] = None
-    bluesky_handle: Optional[str] = None
-    instagram_username: Optional[str] = None
-    threads_username: Optional[str] = None
+    facebook_page: str | None = None
+    twitter_username: str | None = None
+    bluesky_handle: str | None = None
+    instagram_username: str | None = None
+    threads_username: str | None = None
 
 
 class SocialInfoMissingField(PersonInfo):
-    twitter_username: Optional[str] = None
+    twitter_username: str | None = None
 
 
 class DemoDataModel(PersonInfo):
