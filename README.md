@@ -176,6 +176,18 @@ keir_starmer_parl_id.id == keir_starmer_name.id
 ```
 
 
+Use `popolo.persons.get_by_identifier(identifier, scheme=IdentifierScheme.SCOTPARL)` to
+return `None` for a missing identifier. The strict `from_identifier()` raises
+`PopoloNotFoundError` instead. Both raise `PopoloAmbiguousError` for multiple matches.
+These exceptions and `PopoloRedirectError` inherit from `PopoloLookupError`, a
+`ValueError` subclass. All four are available from `mysoc_validator`.
+
+For names, `from_name()` returns one person or `None` and raises
+`PopoloAmbiguousError` for ties. Use `matching_names()` with the same arguments
+to get all distinct candidates. With `include_historical_names=True`, earlier
+and later names are included, but the person must still have served in the
+requested chamber on the given date.
+
 ## Transcripts
 
 Python validator and handler for 'publicwhip' style transcript format. 

@@ -749,6 +749,8 @@ class Person(ModelInList, LocalisedLabelsMixin[PersonLocalisedFields]):
         self.identifiers.root = [x for x in self.identifiers.root if x.scheme != scheme]
 
         self.identifiers.append(PersonIdentifier(scheme=scheme, identifier=identifier))
+        if self.parent is not None:
+            self.parent.invalidate_indexes()
         return True
 
     def parent_compatibility_check(self, parent: IndexedList[Any]) -> None:
@@ -999,6 +1001,8 @@ class Person(ModelInList, LocalisedLabelsMixin[PersonLocalisedFields]):
                 )
 
         self.names.append(alt_name)
+        if self.parent is not None:
+            self.parent.invalidate_indexes()
 
     def change_main_name_to_lord(
         self,
@@ -1026,6 +1030,8 @@ class Person(ModelInList, LocalisedLabelsMixin[PersonLocalisedFields]):
         )
 
         self.names.append(new_name)
+        if self.parent is not None:
+            self.parent.invalidate_indexes()
 
     def change_main_name(self, given_name: str, family_name: str, change_date: date):
         """
@@ -1044,6 +1050,8 @@ class Person(ModelInList, LocalisedLabelsMixin[PersonLocalisedFields]):
             end_date=FixedDate.FUTURE,
         )
         self.names.append(new_name)
+        if self.parent is not None:
+            self.parent.invalidate_indexes()
 
 
 AreaLocalisedFields = Literal["name"]
@@ -1104,6 +1112,30 @@ class Post(ModelInList, DateFormatMixin, LocalisedLabelsMixin[PostLocalisedField
             raise ValueError("Post has no parent Popolo")
 
         return self.parent_popolo.organizations[self.organization_id]
+
+
+class PopoloLookupError(ValueError):
+    """
+    A Popolo lookup could not resolve a unique record.
+    """
+
+
+class PopoloNotFoundError(PopoloLookupError):
+    """
+    No record matched the lookup.
+    """
+
+
+class PopoloAmbiguousError(PopoloLookupError):
+    """
+    Multiple records matched the lookup.
+    """
+
+
+class PopoloRedirectError(PopoloLookupError):
+    """
+    A lookup requiring a person returned a redirect instead.
+    """
 
 
 class IDIndex:
@@ -1281,9 +1313,9 @@ class IndexedList(RootModel[list[T]]):
             field=field, value=value, value_to_id_func=value_to_id_func
         )
         if len(matches) == 0:
-            raise ValueError(f"No item with {field} == {value}")
+            raise PopoloNotFoundError(f"No item with {field} == {value}")
         if len(matches) > 1:
-            raise ValueError(f"Multiple items with {field} == {value}")
+            raise PopoloAmbiguousError(f"Multiple items with {field} == {value}")
         return matches[0]
 
     def get_matching_values(
@@ -1312,12 +1344,7 @@ class IndexedList(RootModel[list[T]]):
         """
         Get a single item from the index where field == value
         """
-        matches = self.get_matching_values(field, value, value_to_id_func)
-        if len(matches) == 0:
-            raise ValueError(f"No item with {field} == {value}")
-        if len(matches) > 1:
-            raise ValueError(f"Multiple items with {field} == {value}")
-        return matches[0]
+        return self.root[self.get_matching_index(field, value, value_to_id_func)]
 
     def __getitem__(self, key: str) -> T:
         """
@@ -1437,30 +1464,39 @@ class IndexedList(RootModel[list[T]]):
 
 class NameIndex(dict[str, str]):
     """
-    Store a reduced name index for a repeated lookups
-    in a given chamber in a given day.
-
-    A reduced name that matches more than one distinct person is tracked
-    as ambiguous as entries are added; get_id_reduced then raises rather
-    than silently resolving to whichever person was added last.
+    Index reduced names for a chamber and date. Keep all distinct candidates
+    for collisions while preserving the existing single-ID dictionary interface.
     """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self._ambiguous_slugs: set[str] = set()
+        self._multiple_ids: dict[str, list[str]] = {}
 
     def add(self, name: str, person_id: str) -> None:
         slug = reduce_to_slug(name)
         existing = self.get(slug)
         if existing is not None and existing != person_id:
-            self._ambiguous_slugs.add(slug)
+            candidates = self._multiple_ids.setdefault(slug, [existing])
+            if person_id not in candidates:
+                candidates.append(person_id)
         self[slug] = person_id
 
+    def matching_ids(self, name: str) -> list[str]:
+        """
+        Return distinct matching person IDs in the order they were indexed.
+        """
+        slug = reduce_to_slug(name)
+        if slug in self._multiple_ids:
+            return self._multiple_ids[slug].copy()
+        return [self[slug]] if slug in self else []
+
     def get_id_reduced(self, key: str) -> str | None:
-        slug = reduce_to_slug(key)
-        if slug in self._ambiguous_slugs:
-            raise ValueError(f"Ambiguous name {key!r} matches multiple people")
-        return self.get(slug)
+        matches = self.matching_ids(key)
+        if len(matches) > 1:
+            raise PopoloAmbiguousError(
+                f"Ambiguous name {key!r} matches multiple people"
+            )
+        return matches[0] if matches else None
 
     @classmethod
     def from_people(cls, people: list[Person], date: date) -> NameIndex:
@@ -1564,24 +1600,32 @@ class IndexedPeopleList(
         super().invalidate_indexes()
         self.reset_name_caches()
 
-    def from_identifier(self, identifer: str, *, scheme: str) -> Person:
+    def from_identifier(self, identifer: StrInt, *, scheme: str) -> Person:
+        """
+        Require one match. Retain the original keyword spelling for existing callers.
+        """
+
         def lookup_identifier(person: Person | PersonRedirect) -> str | None:
             if isinstance(person, PersonRedirect):
                 return None
-            identifer = person.identifiers.get(scheme)
-            if identifer:
-                return str(identifer.identifier)
-            else:
-                return None
+            identifier = person.identifiers.get(scheme)
+            return str(identifier.identifier) if identifier else None
 
         item = self.get_single_from_index(
-            f"identifier_{scheme}", identifer, lookup_identifier
+            f"identifier_{scheme}", str(identifer), lookup_identifier
         )
-
         if isinstance(item, PersonRedirect):
-            raise ValueError(f"Person {item.id} is a redirect")
-
+            raise PopoloRedirectError(f"Person {item.id} is a redirect")
         return item
+
+    def get_by_identifier(self, identifier: StrInt, *, scheme: str) -> Person | None:
+        """
+        Return None only when the identifier is missing. Other lookup errors propagate.
+        """
+        try:
+            return self.from_identifier(identifier, scheme=scheme)
+        except PopoloNotFoundError:
+            return None
 
     def __getitem__(self, key: str) -> Person:
         """
@@ -1590,16 +1634,16 @@ class IndexedPeopleList(
         """
         return super().__getitem__(key).self_or_redirect()
 
-    def from_name(
+    def matching_names(
         self,
         name: str,
         *,
         chamber_id: str,
         date: date,
         include_historical_names: bool = False,
-    ) -> Person | None:
+    ) -> list[Person]:
         """
-        Look up a person by name, restricted to people eligible for
+        Return distinct people matching the name who are eligible for
         chamber_id on date (i.e. with an open membership spanning date).
 
         By default, only names valid on date itself are matched. When
@@ -1623,13 +1667,30 @@ class IndexedPeopleList(
                 popolo=self.get_parent(), chamber_id=chamber_id, date=date
             )
 
-        id = cache[org_date].get_id_reduced(name)
-        item = self.get(id) if id else None
+        return [self[person_id] for person_id in cache[org_date].matching_ids(name)]
 
-        if isinstance(item, PersonRedirect):
-            raise ValueError(f"Person {item.id} is a redirect")
-
-        return item
+    def from_name(
+        self,
+        name: str,
+        *,
+        chamber_id: str,
+        date: date,
+        include_historical_names: bool = False,
+    ) -> Person | None:
+        """
+        Return the unique eligible match or None. Use matching_names to resolve ties.
+        """
+        matches = self.matching_names(
+            name,
+            chamber_id=chamber_id,
+            date=date,
+            include_historical_names=include_historical_names,
+        )
+        if len(matches) > 1:
+            raise PopoloAmbiguousError(
+                f"Ambiguous name {name!r} matches multiple people"
+            )
+        return matches[0] if matches else None
 
     def merge_people(self, person1_id: str, person2_id: str):
         """

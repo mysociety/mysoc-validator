@@ -14,6 +14,7 @@ from mysoc_validator.models.popolo import (
     Person,
     PersonRedirect,
     Popolo,
+    PopoloAmbiguousError,
     Post,
 )
 
@@ -135,7 +136,17 @@ def test_lookup_historical_name_ambiguous_raises():
             end_date=iso("2001-01-01"),
         )
 
-    with pytest.raises(ValueError):
+    matches = popolo.persons.matching_names(
+        "Ambiguous Historical Name",
+        chamber_id=Chamber.COMMONS,
+        date=iso("2022-07-31"),
+        include_historical_names=True,
+    )
+    assert sorted(person.id for person in matches) == [person_a.id, person_b.id]
+    assert not popolo.persons.matching_names(
+        "Ambiguous Historical Name", chamber_id=Chamber.COMMONS, date=iso("2022-07-31")
+    )
+    with pytest.raises(PopoloAmbiguousError):
         popolo.persons.from_name(
             "Ambiguous Historical Name",
             chamber_id=Chamber.COMMONS,

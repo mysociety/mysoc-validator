@@ -4,7 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from mysoc_validator.models.consts import Chamber, MembershipReason
+from mysoc_validator import PopoloAmbiguousError, PopoloLookupError, PopoloNotFoundError
+from mysoc_validator.models.consts import Chamber, IdentifierScheme, MembershipReason
 from mysoc_validator.models.dates import FixedDate
 from mysoc_validator.models.popolo import (
     AltName,
@@ -321,3 +322,87 @@ def test_orphan_relationship_helpers_report_missing_parent():
     assert membership.organization() is None
     assert membership.on_behalf_of() is None
     assert membership.end_date == FixedDate.FUTURE
+
+
+def test_identifier_lookup_distinguishes_missing_and_ambiguous() -> None:
+    """
+    Only a missing identifier may trigger fallback to another lookup method.
+    """
+    scheme = IdentifierScheme.SCOTPARL
+    people = Popolo.model_validate(
+        {
+            "persons": [
+                {
+                    "id": "uk.org.publicwhip/person/1",
+                    "identifiers": [{"scheme": scheme, "identifier": 123}],
+                },
+                {
+                    "id": "uk.org.publicwhip/person/2",
+                    "identifiers": [{"scheme": scheme, "identifier": "123"}],
+                },
+                {
+                    "id": "uk.org.publicwhip/person/3",
+                    "identifiers": [{"scheme": scheme, "identifier": 456}],
+                },
+            ]
+        }
+    ).persons
+    assert (
+        people.get_by_identifier("456", scheme=scheme)
+        is people["uk.org.publicwhip/person/3"]
+    )
+    assert people.get_by_identifier(456, scheme="other") is None
+    with pytest.raises(PopoloNotFoundError) as missing:
+        people.from_identifier("missing", scheme=scheme)
+    assert isinstance(missing.value, PopoloLookupError)
+    with pytest.raises(PopoloAmbiguousError) as ambiguous:
+        people.get_by_identifier(123, scheme=scheme)
+    assert isinstance(ambiguous.value, ValueError)
+
+
+def test_name_candidates_are_distinct_and_eligible() -> None:
+    """
+    Repeated names on one eligible person count as a single candidate.
+    """
+    people = _minimal_popolo().persons
+    person = people["uk.org.publicwhip/person/1"]
+    person.add_alt_name(one_name="Ada Example")
+    day = date(2021, 1, 1)
+    assert people.matching_names(
+        "ada example", chamber_id=Chamber.COMMONS, date=day
+    ) == [person]
+    assert (
+        people.from_name("ada example", chamber_id=Chamber.COMMONS, date=day) is person
+    )
+    assert (
+        people.matching_names("ada example", chamber_id=Chamber.SCOTLAND, date=day)
+        == []
+    )
+    assert (
+        people.matching_names(
+            "ada example",
+            chamber_id=Chamber.COMMONS,
+            date=date(2019, 1, 1),
+            include_historical_names=True,
+        )
+        == []
+    )
+
+
+def test_people_lookup_after_adding_alias_and_identifier() -> None:
+    """
+    A cached miss should not hide a newly added name or identifier.
+    """
+    people = _minimal_popolo().persons
+    person = people["uk.org.publicwhip/person/1"]
+    day = date(2021, 1, 1)
+    assert people.get_by_identifier(42, scheme=IdentifierScheme.SCOTPARL) is None
+    person.add_identifer(scheme=IdentifierScheme.SCOTPARL, identifier="42")
+    assert people.get_by_identifier(42, scheme=IdentifierScheme.SCOTPARL) is person
+    assert (
+        people.matching_names("A Example", chamber_id=Chamber.COMMONS, date=day) == []
+    )
+    person.add_alt_name(one_name="A Example")
+    assert people.matching_names("A Example", chamber_id=Chamber.COMMONS, date=day) == [
+        person
+    ]
