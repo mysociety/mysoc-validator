@@ -49,7 +49,12 @@ from pydantic.functional_validators import BeforeValidator
 from .consts import Chamber as Chamber
 from .consts import IdentifierScheme as IdentifierScheme
 from .consts import MembershipReason as MembershipReason
-from .popolo_extras import Extra, LocalisedLabelsExtra, LocalisedLabelsMixin
+from .popolo_extras import (
+    BaseExtraMixin,
+    Extra,
+    LocalisedLabelsExtra,
+    LocalisedLabelsMixin,
+)
 
 
 @dataclass
@@ -282,6 +287,8 @@ class ModelInList(StrictBaseModel):
         But because validate_assignment doesn't play well with how we're doing typing for list items
         need to do it manually
         """
+        if name == "extra" and value is not None and isinstance(self, BaseExtraMixin):
+            value = self._extra_class.model_validate(value)
         super().__setattr__(name, value)
         if name != "parent":
             self.__class__.model_validate(self.model_dump())
@@ -474,13 +481,14 @@ class Organization(ModelInList, LocalisedLabelsMixin[OrganizationLocalisedFields
         if not popolo:
             raise ValueError("Organization has no parent Popolo")
 
+        reason = MembershipReason(end_reason)
         for membership in popolo.memberships.get_matching_values(
             "organization_id", self.id
         ):
             if isinstance(membership, Membership):
                 if membership.end_date == FixedDate.FUTURE:
                     membership.end_date = end_date
-                    membership.end_reason = end_reason
+                    membership.end_reason = reason
         return self
 
 

@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Support float lookup and preserve nested register detail types when adding and serializing groups.
+- Validate Popolo extra assignments before replacing existing localised values.
 
 ## [1.5.1] - 2026-09-02
 

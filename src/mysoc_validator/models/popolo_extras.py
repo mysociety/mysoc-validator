@@ -10,6 +10,7 @@ from typing import (
     Literal,
     Self,
     TypeVar,
+    cast,
 )
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -39,7 +40,10 @@ class Extra(BaseModel):
         setattr(self, key, value)
 
 
-class BaseExtraMixin:
+ExtraT = TypeVar("ExtraT", bound=Extra)
+
+
+class BaseExtraMixin(Generic[ExtraT]):
     """
     Base class for mixins that provide get/set access to a Popolo ``extra`` field.
 
@@ -47,7 +51,9 @@ class BaseExtraMixin:
     ``extra`` field, matching the field's own annotation. For example::
 
         class Membership(
-            BaseExtraMixin,
+            BaseExtraMixin[
+                MembershipExtra
+            ],
             ...,
         ):
             extra: (
@@ -65,15 +71,15 @@ class BaseExtraMixin:
     _extra_class: ClassVar[type[Extra]]
 
     if TYPE_CHECKING:
-        extra: Extra | None
+        extra: ExtraT | None
 
-    def ensure_extra(self) -> Extra:
+    def ensure_extra(self) -> ExtraT:
         """
         Ensure ``extra`` is populated, creating the model's concrete Extra
         subtype if not already set.
         """
         if self.extra is None:
-            self.extra = self._extra_class()
+            self.extra = cast(ExtraT, self._extra_class())
 
         return self.extra
 
@@ -124,7 +130,7 @@ class LocalisedLabelsExtra(Extra, Generic[LocalisedField]):
 
 
 class LocalisedLabelsMixin(
-    BaseExtraMixin,
+    BaseExtraMixin[LocalisedLabelsExtra[LocalisedField]],
     Generic[LocalisedField],
 ):
     """
