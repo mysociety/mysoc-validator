@@ -75,7 +75,9 @@ def test_index_parser_and_scottish_latest_selection(monkeypatch):
         "2024-09-05a.xml",
         "2024-09-05b.xml",
     ]
-    assert downloader.get_scot_debate_xmls(DAY).endswith("2024-09-05b.xml")
+    url = downloader.get_scot_debate_xmls(DAY)
+    assert url is not None
+    assert url.endswith("2024-09-05b.xml")
     assert downloader.get_scot_debate_xmls(datetime.date(2020, 1, 1)) is None
 
 
@@ -212,35 +214,23 @@ def test_async_head_retry_returns_status_or_none(monkeypatch):
     import asyncio
 
     monkeypatch.setattr(downloader, "DEFAULT_RETRIES", 2)
-    monkeypatch.setattr(downloader.asyncio, "sleep", lambda seconds: AsyncNoop())
-    client = AsyncHeadClient([httpx.ReadTimeout("temporary"), 200])
-    assert asyncio.run(downloader.async_check_file_existence(client, "https://ok")) == (
-        "https://ok",
-        200,
-    )
+    monkeypatch.setattr(downloader, "DEFAULT_RETRY_BACKOFF", 0)
 
-    client = AsyncHeadClient([httpx.ReadTimeout("one"), httpx.ReadTimeout("two")])
-    assert asyncio.run(
-        downloader.async_check_file_existence(client, "https://bad")
-    ) == (
-        "https://bad",
-        None,
-    )
+    async def check(url: str, *, recover: bool) -> None:
+        attempts = 0
 
+        def head(request: httpx.Request) -> httpx.Response:
+            nonlocal attempts
+            assert request.method == "HEAD"
+            attempts += 1
+            if attempts == 1 or not recover:
+                raise httpx.ReadTimeout("temporary")
+            return httpx.Response(200)
 
-class AsyncNoop:
-    def __await__(self):
-        if False:
-            yield None
-        return None
+        async with httpx.AsyncClient(transport=httpx.MockTransport(head)) as client:
+            result = await downloader.async_check_file_existence(client, url)
+        assert attempts == 2
+        assert result == (url, 200 if recover else None)
 
-
-class AsyncHeadClient:
-    def __init__(self, outcomes):
-        self.outcomes = iter(outcomes)
-
-    async def head(self, url, headers=None):
-        outcome = next(self.outcomes)
-        if isinstance(outcome, Exception):
-            raise outcome
-        return SimpleNamespace(status_code=outcome)
+    asyncio.run(check("https://ok", recover=True))
+    asyncio.run(check("https://bad", recover=False))

@@ -182,7 +182,7 @@ def test_constituency_info_promotes_generic_children():
         }
     )
     item.promote_children()
-    assert item.url == "https://example.test"  # type: ignore[attr-defined]
+    assert getattr(item, "url") == "https://example.test"
 
 
 def test_transcript_iterators_return_typed_and_heading_context():
@@ -240,7 +240,7 @@ class Numbers(MiniEnum[int]):
 
 def test_typed_string_enum_and_minienum_behave_like_public_values():
     """Verify typed string enum and minienum behave like public values."""
-    assert Colour.RED.value == "red"
+    assert Colour["RED"].value == "red"
     assert Colour.BLUE.value == "blue"
     assert str(Colour.GREEN) == "green"
     assert repr(Colour.GREEN) == "green".__repr__()

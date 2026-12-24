@@ -9,7 +9,7 @@ from mysoc_validator import (
 )
 import json
 from pydantic import BaseModel
-import jsonschema2md  # type: ignore
+import jsonschema2md
 from pathlib import Path
 
 schema_folder = Path(__file__).parents[2] / "schemas"

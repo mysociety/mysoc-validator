@@ -83,4 +83,16 @@ def test_attr_xml():
         InfoCollection[PersonInfo].model_validate_xml(xml_data).promote_children()
     )
 
-    assert generic_read.items[0].random_string == "banana"  # type: ignore
+    assert generic_read.items[0].random_string == "banana"
+
+
+def test_xml_extra_override_is_local_to_one_read(tmp_path) -> None:
+    """
+    Overriding validation for one XML file leaves the base model unchanged.
+    """
+    path = tmp_path / "info.xml"
+    path.write_text('<personinfo id="uk.org.publicwhip/person/1" example="1"/>')
+    with pytest.raises(ValidationError, match="extra_forbidden"):
+        PersonInfo.from_xml_path(path, extra="forbid")
+    assert PersonInfo.from_xml_path(path, extra="ignore").model_extra is None
+    assert PersonInfo.from_xml_path(path).model_extra == {"example": "1"}

@@ -34,7 +34,7 @@ def test_xml_model_meta_reads_deferred_annotations():
 
 def test_typed_enum_meta_reads_deferred_annotations():
     """Verify typed enum meta reads deferred annotations."""
-    assert AnnotationRegressionEnum.VALUE.value == "value"
+    assert AnnotationRegressionEnum["VALUE"].value == "value"
 
 
 def test_version_in_workflow():

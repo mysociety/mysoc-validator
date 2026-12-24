@@ -202,7 +202,7 @@ def test_gid_pattern_allows_hyphenated_chamber_segment(
     model: type[Question | Reply | MinorHeading], id_value: str
 ) -> None:
     """Verify gid pattern allows hyphenated chamber segment."""
-    if model is MinorHeading:
+    if issubclass(model, MinorHeading):
         value = model(id=id_value, content={"text": "Heading", "raw": "Heading"})
     else:
         value = model(id=id_value, items=[])

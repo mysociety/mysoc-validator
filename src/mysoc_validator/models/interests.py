@@ -225,7 +225,9 @@ class RegmemDetailGroup(RootModel[Any]):
         """
         return {x.slug: x.dict_value() for x in self.root}  # type: ignore
 
-    def __iter__(self):  # type: ignore
+    def __iter__(  # pyright: ignore[reportIncompatibleMethodOverride]
+        self,
+    ) -> Iterator[RegmemDetail[Any]]:  # ty: ignore[incompatible-method-override]
         return iter(self.root)
 
     @overload

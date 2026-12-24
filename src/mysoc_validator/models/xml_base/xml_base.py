@@ -246,7 +246,7 @@ class XMLModelMeta(ModelMetaclass):
             _create_model_module,
             **kwargs,
         )
-        new_cls.set_xml_options()
+        cast("type[BaseXMLModel]", new_cls).set_xml_options()
         return new_cls
 
 
@@ -303,9 +303,10 @@ class BaseXMLModel(BaseModel, metaclass=XMLModelMeta):
 
             # recursively get the tags from the sub classes
             for sub_class in extract_real_classes(data.annotation):
-                if hasattr(sub_class, "__as_attr__"):
+                if isinstance(sub_class, XMLModelMeta):
+                    sub_class = cast("type[BaseXMLModel]", sub_class)
                     cls.__as_attr__.extend(sub_class.__as_attr__)
-                    cls.__mixed_content__.extend(sub_class.__mixed_content__)  # type: ignore
+                    cls.__mixed_content__.extend(sub_class.__mixed_content__)
         # remove duplicates
         cls.__as_attr__ = list(set(cls.__as_attr__))
         cls.__mixed_content__ = list(set(cls.__mixed_content__))
@@ -337,13 +338,10 @@ class BaseXMLModel(BaseModel, metaclass=XMLModelMeta):
         if extra is None:
             return cls.model_validate_xml(str_from_xml_path(path))
 
-        class LessValidatedXMLModel(cls):
-            model_config = ConfigDict(extra=extra)
-
-        LessValidatedXMLModel.__name__ = cls.__name__
-        model = LessValidatedXMLModel.model_validate_xml(str_from_xml_path(path))
-        model = cast(cls, model)
-        return model
+        model_type = type(
+            cls.__name__, (cls,), {"model_config": ConfigDict(extra=extra)}
+        )
+        return cast(type[Self], model_type).model_validate_xml(str_from_xml_path(path))
 
     def model_dump_xml(self):
         return json_to_xml(

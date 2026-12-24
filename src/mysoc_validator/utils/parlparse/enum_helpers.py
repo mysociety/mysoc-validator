@@ -13,10 +13,7 @@ class MiniEnum(Generic[TA]):
     _enum_type: type[TA]
 
     def __class_getitem__(cls, item: type[TA]):
-        class modified_cls(cls):
-            _enum_type: type[TA] = item
-
-        return modified_cls
+        return type(cls.__name__, (cls,), {"_enum_type": item})
 
     @classmethod
     def options(cls) -> Iterator[TA]:

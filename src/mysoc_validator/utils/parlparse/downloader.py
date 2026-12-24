@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import ClassVar
 
 import httpx
-import nest_asyncio  # type: ignore
+import nest_asyncio
 from pydantic import BaseModel
 
 from ...models.consts import TranscriptType

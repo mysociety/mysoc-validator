@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from bisect import bisect_left
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from itertools import groupby
@@ -1185,7 +1185,7 @@ class IndexedList(RootModel[list[T]]):
             self._id_int = []
             return
 
-        if hasattr(self.root[0], "id") and isinstance(self.root[0].id, str):  # type: ignore
+        if isinstance(getattr(self.root[0], "id", None), str):
             self._id_int = sorted([int(x.id.split("/")[-1]) for x in self.root])  # type: ignore
 
     def get_unassigned_id(self, *, start: int = 0, end: int = 999999) -> int:
@@ -1378,7 +1378,9 @@ class IndexedList(RootModel[list[T]]):
     def __len__(self) -> int:
         return len(self.root)
 
-    def __iter__(self):  # type: ignore
+    def __iter__(  # pyright: ignore[reportIncompatibleMethodOverride]
+        self,
+    ) -> Iterator[T]:  # ty: ignore[incompatible-method-override]
         return iter(self.root)
 
     def first(self) -> T:

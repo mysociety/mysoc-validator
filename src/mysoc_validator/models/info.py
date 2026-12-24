@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from typing import Any, Generic, TypeVar, dataclass_transform
 from typing import Literal as Literal
 
@@ -80,7 +81,9 @@ class InfoCollection(BaseXMLModel, Generic[InfoModel], tags=["twfy", "publicwhip
         self.items.extend(items)
         self.__pydantic_fields_set__.add("items")
 
-    def __iter__(self):  # type: ignore
+    def __iter__(  # pyright: ignore[reportIncompatibleMethodOverride]
+        self,
+    ) -> Iterator[InfoModel]:  # ty: ignore[incompatible-method-override]
         return iter(self.items)
 
     def promote_children(self):

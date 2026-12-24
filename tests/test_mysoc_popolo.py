@@ -511,9 +511,10 @@ def test_duplicate_organization_rejected(popolo_data: Popolo):
 def test_duplicate_membership_redirect_rejected(popolo_data: Popolo):
     """Appending a MembershipRedirect whose ID already exists should raise ValueError."""
     redirects = popolo_data.memberships.redirects()
-    if not redirects:
-        pytest.skip("No membership redirects in data")
-    existing = redirects[0]
-    dup = MembershipRedirect(id=existing.id, redirect=existing.redirect)
+    if redirects:
+        dup = redirects[0].model_copy()
+    else:
+        first, second = popolo_data.memberships.root[:2]
+        dup = MembershipRedirect(id=first.id, redirect=second.id)
     with pytest.raises(ValueError, match="Duplicate MembershipRedirect id"):
         popolo_data.memberships.append(dup)
